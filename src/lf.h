@@ -1,19 +1,13 @@
-/** @file lf.h
- *  @brief Headder for lf
- *  @author Bill Waller
- *  Copyright (c) 2026
- *  MIT License
- *  billxwaller@gmail.com
- *  @date 2026-02-09
- */
 #pragma once
 #ifdef __cplusplus
 extern "C" {
 #endif
+
 #define LF_VERSION_MAJOR 0
 #define LF_VERSION_MINOR 3
 #define LF_VERSION_PATCH 3
 #define LF_VERSION "v0.3.3"
+
 #include <argp.h>
 #include <pthread.h>
 #include <regex.h>
@@ -26,14 +20,17 @@ extern "C" {
 #include <time.h>
 #include <unistd.h>
 #include <wait.h>
+
 // #define DEBUGT 1
 // #define DEBUGF 1
 // #define DEBUGX 1
 // #define DEBUGY 1
 // #define DEBUGZ 1
+
 #if __STDC_VERSION__ < 202311L
 #define nullptr NULL
 #endif
+
 #define MAX_ARGS 64 /**< maximum number of arguments for external commands */
 #define MAXLEN 256  /**< maximum length for various strings and buffers */
 // #define MAX_PATH_LEN _POSIX_PATH_MAX
@@ -50,6 +47,7 @@ extern "C" {
 #define QUEUE_MASK (QUEUE_NODES - 1)
 #define OUTPUT_BUF_SIZE (32 * MAX_PATH_LEN)
 // #define DEBUG_CHILD_STAGING
+
 #if defined(__has_c_attribute)
 #if __has_c_attribute(gnu::format)
 #define ATTR_FORMAT(archetype, fmt_idx, first_arg) \
@@ -78,6 +76,7 @@ extern "C" {
 #define textdomain(Domain)
 #define bindtextdomain(Package, Directory)
 #endif
+
 // ---------------------------------------------------------------
 // Logging
 // ---------------------------------------------------------------
@@ -146,6 +145,7 @@ typedef struct {
     char time_buf[MAX_TIMESTAMP_LEN];
     char record[MAX_LOG_REC_LEN];
 } LogCtx;
+
 // HELPER MACROS
 #define max(a, b)               \
     ({                          \
@@ -194,6 +194,7 @@ typedef struct {
 #define to_lowercase(c)       \
     if (c >= 'A' && c <= 'Z') \
     c += ' '
+
 // ---------------------------------------------------------------
 // DIRECTORY DATA
 // ---------------------------------------------------------------
@@ -204,23 +205,29 @@ struct linux_dirent64 {
     unsigned char d_type;     /* File type */
     char d_name[];            /* Filename (null-terminated) */
 };
+/** @brief Flags for controlling the behavior of the lf utility.
+ *
+ * These flags can be combined using bitwise OR to specify multiple options.
+ * Each flag corresponds to a specific feature or behavior of the utility.
+ */
 typedef enum {
-    /** byte 0 - bits 0-7  Selection Flags*/
     LF_HIDE = 0b00000001,      /**< 1 Don't list hidden files */
     LF_ICASE = 0b00000010,     /**< 2 Ignore case in search */
     LF_EXC_REGEX = 0b00000100, /**< 4 Exclude files matching regex */
     LF_REGEX = 0b00001000,     /**< 8 Include files matching regex */
     LF_EXEC = 0b00010000,      /**< 16 Execute command each file */
     LF_USER = 0b00100000,      /**< 32 Select User Name */
-                               /** << 16 */
-    /** byte 1 - bits 8-15 */
-    LF_IXUSR = 0b00000001, /**< 1 Select Files with Execute Permission */
-    LF_IWUSR = 0b00000010, /**< 2 Select Files with Write Permission */
-    LF_IRUSR = 0b00000100, /**< 4 Select Files with Read Permission */
-    LF_ISGID = 0b00010000, /**< 16 Select Setgid Files */
-    LF_ISUID = 0b00100000, /**< 32 Select Setuid Files */
+    LF_IXUSR = 0b00000001,     /**< 1 Select Files with Execute Permission */
+    LF_IWUSR = 0b00000010,     /**< 2 Select Files with Write Permission */
+    LF_IRUSR = 0b00000100,     /**< 4 Select Files with Read Permission */
+    LF_ISGID = 0b00010000,     /**< 16 Select Setgid Files */
+    LF_ISUID = 0b00100000,     /**< 32 Select Setuid Files */
 } LFFlags;
-/** byte 2 - bits 16-23 File types*/
+/** @brief File types for the lf utility.
+ *
+ * These file types can be used to filter or identify files based on their type.
+ * Each file type corresponds to a specific kind of file in the filesystem.
+ */
 typedef enum {
     LF_FIFO = 0b00000001,   /**<   1 named pipe */
     LF_CHR = 0b00000010,    /**<   2 character device */
@@ -231,6 +238,11 @@ typedef enum {
     LF_SOCK = 0b01000000,   /**<  64 socket */
     LF_UNKNOWN = 0b10000000 /**< 128 unknown */
 } LFTypes;
+/** @brief File types for the lf utility.
+ *
+ * These file types can be used to filter or identify files based on their type.
+ * Each file type corresponds to a specific kind of file in the filesystem.
+ */
 typedef enum {
     F_F0,      // 0
     F_FIFO,    // 1
@@ -275,18 +287,10 @@ typedef enum {
     LF_SOCK      64  6 01000000  1 10111111 socket
     LF_UNKNOWN  128  7 10000000  0 01111111 unknown
 */
+
 #define DEFAULTSHELL "/bin/bash"
 #define S_WCOK 0x1000  /**< write or create permitted */
 #define S_QUIET 0x2000 /**< quiet mode flag for file validation */
-/** @brief This macro registers the end_pgm function to be called when the
-   program exits.
-    @details It checks the return value of atexit() to ensure that the
-    registration was successful, and if not, it prints an error message and
-    exits with a failure status. Programs using libcm should call __atexit in
-    their main function to ensure that the end_pgm function is registered to be
-    called on program exit. This will help ensure that the terminal is properly
-    restored to its original state, even if the program encounters an error or
-    is terminated unexpectedly. */
 #define __atexit                                             \
     {                                                        \
         int rc;                                              \
@@ -296,13 +300,18 @@ typedef enum {
             exit(EXIT_FAILURE);                              \
         }                                                    \
     }
-#define to_uppercase(c)       \
-    if (c >= 'a' && c <= 'z') \
-    c -= ' '
+
 // ---------------------------------------------------------------
 // QUEUE STRUCTURES
 // ---------------------------------------------------------------
 #define NO_PARENT UINT32_MAX
+/** @brief Structure representing a node in the directory queue.
+ *
+ * This structure holds information about a directory node, including its
+ * position in the queue, parent index, depth, device and inode numbers,
+ * name, and other relevant metadata. It is used for managing the directory
+ * traversal process in a multi-threaded environment.
+ */
 typedef struct {
     alignas(64) _Atomic uint32_t next_free;            //   8
     alignas(64) _Atomic uint32_t child_dirs_remaining; //   8
@@ -313,27 +322,41 @@ typedef struct {
     char name[NAME_MAX + 1];                           // 256
     uint16_t name_len;                                 //   2
 } QueueNode;                                           // 384 bytes total
-typedef union {
-    struct {
-        uint32_t idx;
-        uint32_t tag;
-    };
-    uint64_t head;
-} FreeNode;
+/** @brief Structure representing a slot in the ring buffer.
+ *
+ * This structure holds information about a slot in the ring buffer, including
+ * its sequence number and the index of the corresponding node in the queue.
+ * It is used for managing the ring buffer in a multi-threaded environment.
+ */
 typedef struct {
     alignas(64) _Atomic uint32_t sequence;
     uint32_t node_idx;
 } RingSlot;
+
 // ---------------------------------------------------------------
 // OUTPUT BUFFER
 // ---------------------------------------------------------------
+/** @brief Structure representing an output buffer.
+ *
+ * This structure holds information about an output buffer, including its
+ * length and the actual data. It is used for managing the output of the
+ * directory traversal process in a multi-threaded environment.
+ */
 typedef struct {
     size_t len;
     char data[OUTPUT_BUF_SIZE];
 } OutputBuffer;
+
 // ---------------------------------------------------------------
 // THREAD LOCAL
 // ---------------------------------------------------------------
+/** @brief Structure representing thread-local data.
+ *
+ * This structure holds information specific to each thread, including its
+ * stage arena, stage queue, path data, output buffer, and various metadata
+ * related to the directory traversal process. It is used for managing
+ * thread-local state in a multi-threaded environment.
+ */
 typedef struct {
     void *stage_arena;
     QueueNode *stage;
@@ -363,9 +386,17 @@ typedef struct {
     char *dir_buf;
     LogCtx log_ctx;
 } ThreadLocal;
+
 // ---------------------------------------------------------------
 // GLOBAL LF CONTEXT
 // ---------------------------------------------------------------
+/** @brief Structure representing the global context for the lf utility.
+ *
+ * This structure holds information about the global state of the lf utility,
+ * including the arena, path data, queue, logging, and various configuration
+ * options. It is used for managing the overall state of the directory
+ * traversal process in a multi-threaded environment.
+ */
 typedef struct {
     void *arena;
     alignas(64) char *path_data;
@@ -374,12 +405,49 @@ typedef struct {
     alignas(64) _Atomic uint32_t active_tasks;
     alignas(64) _Atomic uint32_t queue_idx;
     alignas(64) _Atomic uint32_t thread_id;
+    /** @brief Atomic variables for managing the enqueue and dequeue positions in the queue.
+     *
+     * These atomic variables hold the current positions for enqueueing and
+     * dequeueing directory nodes in the queue. They are used for coordinating
+     * access to the queue among multiple threads in a thread-safe manner.
+     */
     alignas(64) _Atomic uint32_t enqueue_pos;
     alignas(64) _Atomic uint32_t dequeue_pos;
+    /** @brief Ring buffer for managing directory nodes in a multi-threaded environment.
+     *
+     * This ring buffer holds information about the sequence of directory nodes
+     * being processed. It is used for coordinating the enqueueing and dequeueing
+     * of directory nodes among multiple threads.
+     */
     alignas(64) RingSlot ring[QUEUE_NODES];
+    /** @brief Head of the free list for managing available directory nodes.
+     *
+     * This atomic variable holds the index of the head of the free list,
+     * which is used for efficiently allocating and deallocating directory nodes
+     * in a multi-threaded environment.
+     */
     alignas(64) _Atomic uint64_t free_head;
+    /** @brief Pointer to the queue of directory nodes.
+     *
+     * This pointer points to the array of QueueNode structures that represent
+     * the directory nodes being processed. It is used for managing the state
+     * of the directory traversal process in a multi-threaded environment.
+     */
     alignas(64) QueueNode *queue;
+    /** @brief Epoch counter for managing work distribution among threads.
+     *
+     * This atomic variable holds the current epoch value, which is used for
+     * coordinating the distribution of work among multiple threads. It helps
+     * ensure that threads are working on the correct set of directory nodes.
+     */
     alignas(64) _Atomic uint32_t work_epoch;
+    /** @brief Counter for tracking the number of waiting worker threads.
+     *
+     * This atomic variable holds the count of worker threads that are currently
+     * waiting for work. It is used for managing thread synchronization and
+     * ensuring that threads are efficiently utilized during the directory
+     * traversal process.
+     */
     alignas(64) _Atomic uint32_t waiting_workers;
     size_t arena_bytes;
     size_t queue_bytes;
@@ -397,27 +465,69 @@ typedef struct {
     int err_fd;
     int log_fd;
     char log_file_spec[MAX_PATH_LEN];
+    /** @brief Flags for controlling the behavior of the lf utility.
+     *
+     * These flags can be combined using bitwise OR to specify multiple options.
+     * Each flag corresponds to a specific feature or behavior of the utility.
+     */
     long flags;
     long start_nsec;
     long start_sec;
     long p_int_nsec;
     long p_int_sec;
+    /** @brief Time range for filtering files based on modification time.
+     *
+     * The 'after' and 'before' fields specify the time range for filtering files
+     * based on their modification time. Files modified after the 'after' time
+     * and before the 'before' time will be included in the results.
+     */
     time_t after;
     time_t before;
     uint32_t max_depth;
     int reg_flags;
     char *base_path;
+    /** @brief Regular expressions for filtering files.
+     *
+     * The 're' and 'ere' fields hold compiled regular expressions for filtering
+     * files based on their names. The 're' field is used for inclusion, while
+     * the 'ere' field is used for exclusion. Files matching the 're' pattern
+     * will be included, while files matching the 'ere' pattern will be excluded.
+     */
     char *re;
     char *ere;
     char *sbuffer;
+    /** @brief Compiled regular expressions for filtering files.
+     *
+     * The 'compiled_re' and 'compiled_ere' fields hold the compiled versions of
+     * the regular expressions specified in the 're' and 'ere' fields. These
+     * compiled regular expressions are used for efficient matching of file
+     * names during the directory traversal process.
+     */
     regex_t compiled_re;
     regex_t compiled_ere;
+    /** @brief Flags for controlling the inclusion and exclusion of file types and permissions.
+     *
+     * The 'include_perms', 'include_types', and 'suppress_types' fields hold
+     * flags that specify which file types and permissions should be included
+     * or excluded during the directory traversal process. These flags can be
+     * combined using bitwise OR to specify multiple options.
+     */
     unsigned char include_perms;
     unsigned char include_types;
     unsigned char suppress_types;
     char log_record[MAX_LOG_RECORD_LEN];
     bool f_logging;
     bool unlink;
+    /** @brief Flags for controlling various behaviors of the lf utility.
+     *
+     * The 'xdev', 'depth_first', 'ignore_case', 'sort', 'sort_reverse',
+     * 'include_hidden', 'hidden_only', 'follow_links', 'timestamp_style',
+     * 'disp_level_mask', 'file_level_mask', 'only_errors', 'count_errors',
+     * 'count', and 'count_silently' fields hold flags that control various
+     * behaviors of the lf utility, such as whether to cross filesystem
+     * boundaries, perform depth-first traversal, ignore case in searches,
+     * sort results, include hidden files, follow symbolic links, and more.
+     */
     bool xdev;
     bool depth_first;
     bool ignore_case;
@@ -434,6 +544,7 @@ typedef struct {
     bool count;
     bool count_silently;
 } GlobalContext;
+
 // LOG LEVELS
 // 1-CONFIG, 2- INFO, 3-ERROR, 4-DEBUG, 5-CYCLE, 6-QUEUE, 7-ONLY_ERRORS,
 // 8-COUNT_ERRORS, 9-ALL, S-SPIN_COUNT, T-STAGE
@@ -443,9 +554,18 @@ typedef struct {
                 (mask & lf_type) ? '*' : ' ', lf_type, lf_type, dt_type, dt_type, \
                 name);                                                            \
     }
+
 // ---------------------------------------------------------------
 // MEMORY USAGE STATISTICS
 // ---------------------------------------------------------------
+/** @brief Structure representing memory usage metrics.
+ *
+ * This structure holds information about the memory usage of the lf utility,
+ * including the maximum stack size, base stack address, current stack pointer,
+ * heap base address, and the amount of heap and stack memory used. It is used
+ * for monitoring and reporting memory usage statistics during the execution
+ * of the utility.
+ */
 typedef struct {
     uintptr_t stack_max;
     uintptr_t stack_base;
@@ -454,6 +574,7 @@ typedef struct {
     long heap_used;
     long stack_used;
 } MemMetrics;
+
 // ---------------------------------------------------------------
 // MISCELANEOUS
 // ---------------------------------------------------------------
@@ -463,6 +584,7 @@ typedef enum {
     TS_MATCH = 2,
     TS_MATCH_PLUS_ERROR = 3,
 } TerminationStatus;
+
 // ---------------------------------------------------------------
 // FUNCTION PROTOTYPES
 // ---------------------------------------------------------------
@@ -523,13 +645,41 @@ bool is_directory(const char *path);
 bool is_valid_regex(const char *pattern);
 void build_path(ThreadLocal *__tl, char *file_name);
 void flush_stage_buffer(GlobalContext *__G, ThreadLocal *__tl);
+
 // ---------------------------------------------------------------
 // LOGGING
 // ---------------------------------------------------------------
 void log_open(GlobalContext *__G, LogCtx *log_ctx, size_t thread_id);
+void log_close(LogCtx *log_ctx);
+/** @brief Writes a log message to the log file.
+ *
+ * This function writes a log message to the log file, including the specified
+ * log level, file name, function name, line number, and formatted message.
+ * It uses variadic arguments to allow for flexible message formatting.
+ *
+ * @param level The log level (e.g., INFO, ERROR, DEBUG).
+ * @param __G Pointer to the global context.
+ * @param log_ctx Pointer to the logging context.
+ * @param file The name of the source file where the log is generated.
+ * @param func The name of the function where the log is generated.
+ * @param line The line number in the source file where the log is generated.
+ * @param fmt The format string for the log message.
+ * @param ... Variadic arguments for formatting the log message.
+ */
 ATTR_FORMAT(printf, 7, 8)
 void log_write(const ll_e level, GlobalContext *__G, LogCtx *log_ctx, const char *file,
                const char *func, const int line, const char *fmt, ...);
+/** @brief Macro for logging messages with a specified log level.
+ *
+ * This macro simplifies the process of logging messages by automatically
+ * providing the file name, function name, and line number where the log is
+ * generated. It calls the `log_write` function with the specified log level
+ * and formatted message.
+ *
+ * @param level The log level (e.g., INFO, ERROR, DEBUG).
+ * @param fmt The format string for the log message.
+ * @param ... Variadic arguments for formatting the log message.
+ */
 #define lf_log(level, fmt, ...)                                      \
     {                                                                \
         log_write(level, __G, log_ctx, __FILE__, __func__, __LINE__, \

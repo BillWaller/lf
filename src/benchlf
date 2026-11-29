@@ -5,8 +5,8 @@ directory="/home/bill"
 
 a[0]="find $directory"
 a[1]="fd . -H -I $directory"
-a[3]="./lf -H $directory"
-PUT="./lf"
+a[3]="./lf2 -H $directory"
+PUT="./lf2"
 
 red="[0;31m"
 green="[0;32m"
