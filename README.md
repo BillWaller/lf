@@ -429,6 +429,31 @@ Therefore, it is recommended to use CMake for building lf, at least initially.
 Once the compile_commands.json file is generated, you can use your favorite IDE
 or code editor to build and run lf, and to debug and profile it. 
 
+## Augmentation
+
+For shell scripting, it is strongly recommended that you augment lf with xargs, an application that builds and executes command lines from standard input. See:
+
+```bash
+man xargs.
+```
+
+Usage:
+
+```bash
+lf [option ...] [path] | xargs [option ...] [command] [initial-argument ...]
+```
+
+For a tui interface, augment lf with C-Menu or C-Menu pick, which allows you to select individual or multiple files from the output of lf. See:
+
+```bash
+man pick
+```
+
+
+```bash
+!pick -S "lf rustlings -L \".*exercises.*\.rs$\" -d4 -S -T9" -v -n 1 -T "Rustlings Source - Edit" -c "nvim %%"
+```
+
 ## Limitations
 
 The restriction of ~10 million files has been removed.
