@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# chkinst
+# check cmenu installation for missing and duplicate executables
+
+chkexe() {
+    whence -a $1
+}
+
+red='[0;31m'
+green='[0;32m'
+reset='[0m'
+
+IFS="
+"
+for file in $(echo "lf"); do
+    chkexe $file >/dev/null 2>&1
+    rc="$?"
+    if [ "$rc" = 0 ]; then
+        echo $red$file not found$reset
+    fi
+    if [ "$rc" -gt "1" ]; then
+        echo $red$file duplicates found$reset
+        for found in $(whence -a $file); do
+            if [ "$f0" == "" ]; then
+                f0=$found
+            else
+                f1=$found
+                if [ "$f0" -nt "$f1" ]; then
+                    echo $f0 newer than $f1
+                    ans=$(enterchr "May I delete $f1? (Y/N)->")
+                    # echo $ans displays the answer and advances to a new line
+                    # it won't look right if you don't do this
+                    # be sure and test the answer for both upper and lower case
+                    # if that is your intention
+                    echo $ans
+                    if [ "$ans" = "Y" ] || [ "$ans" = "y" ]; then
+                        rm -f $f1
+                    fi
+                    f1=""
+                else
+                    echo $f1 newer than $f0
+                    ans=$(enterchr "May I delete $f0? (Y/N)->")
+                    echo $ans
+                    if [ "$ans" = "Y" ] || [ "$ans" = "y" ]; then
+                        rm -f $f0
+                    fi
+                    f0=$f1
+                    f1=""
+                fi
+            fi
+        done
+    fi
+    if [ "$rc" = 1 ]; then
+        echo $file ok
+    fi
+done

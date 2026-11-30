@@ -202,6 +202,8 @@ sort -n $TMP_CONFLICT1 | awk -f fh_conflict2.awk >$TMP_CONFLICT2
 echo >>"$TMP_CONFLICT2"
 cat $TMP_RPT >>"$newfile"
 echo >>"$newfile"
+echo "Helgrind Cross Reference" >>"$newfile"
+echo >>"$newfile"
 paste $TMP_ERRS $TMP_CONFLICT2 | sed 's/\t/ /g' >>"$newfile"
 echo >>"$newfile"
 echo "Relevant source code from $target.c" >>$newfile

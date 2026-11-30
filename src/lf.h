@@ -36,16 +36,16 @@ extern "C" {
 // #define MAX_PATH_LEN _POSIX_PATH_MAX
 #define MAX_THREADS 64
 #define MAX_DEPTH 64
-#define STAGE_NODES 32
+#define STAGE_NODES 64
 #define MAX_PATH_LEN PATH_MAX
 #define MAX_LOG_RECORD_LEN MAX_PATH_LEN
 #define DIR_BUF_SIZE (1 << 17)
-#define QUEUE_NODES (1 << 17)
+#define QUEUE_NODES (1 << 20)
 #define INVALID_NODE UINT32_MAX
 #define MAX_LOG_REC_LEN 1024
 #define MAX_LOG_SIZE (1 << 17)
 #define QUEUE_MASK (QUEUE_NODES - 1)
-#define OUTPUT_BUF_SIZE (32 * MAX_PATH_LEN)
+#define OUTPUT_BUF_SIZE (64 * MAX_PATH_LEN)
 // #define DEBUG_CHILD_STAGING
 
 #if defined(__has_c_attribute)
@@ -194,7 +194,6 @@ typedef struct {
 #define to_lowercase(c)       \
     if (c >= 'A' && c <= 'Z') \
     c += ' '
-
 // ---------------------------------------------------------------
 // DIRECTORY DATA
 // ---------------------------------------------------------------
@@ -313,15 +312,15 @@ typedef enum {
  * traversal process in a multi-threaded environment.
  */
 typedef struct {
-    alignas(64) _Atomic uint32_t next_free;            //   8
-    alignas(64) _Atomic uint32_t child_dirs_remaining; //   8
-    uint32_t parent_idx;                               //   4
-    uint32_t depth;                                    //   4
-    dev_t dev;                                         //   8
-    ino_t ino;                                         //   8
-    char name[NAME_MAX + 1];                           // 256
-    uint16_t name_len;                                 //   2
-} QueueNode;                                           // 384 bytes total
+    _Atomic uint32_t next_free;            //   8
+    uint32_t parent_idx;                   //   4
+    uint32_t depth;                        //   4
+    dev_t dev;                             //   8
+    ino_t ino;                             //   8
+    _Atomic uint32_t child_dirs_remaining; //   8
+    uint16_t name_len;                     //   2
+    char name[NAME_MAX + 1];               // 256
+} QueueNode;                               // 384 bytes total
 /** @brief Structure representing a slot in the ring buffer.
  *
  * This structure holds information about a slot in the ring buffer, including
@@ -329,7 +328,7 @@ typedef struct {
  * It is used for managing the ring buffer in a multi-threaded environment.
  */
 typedef struct {
-    alignas(64) _Atomic uint32_t sequence;
+    _Atomic uint32_t sequence;
     uint32_t node_idx;
 } RingSlot;
 
@@ -419,7 +418,7 @@ typedef struct {
      * being processed. It is used for coordinating the enqueueing and dequeueing
      * of directory nodes among multiple threads.
      */
-    alignas(64) RingSlot ring[QUEUE_NODES];
+    RingSlot ring[QUEUE_NODES];
     /** @brief Head of the free list for managing available directory nodes.
      *
      * This atomic variable holds the index of the head of the free list,
@@ -433,7 +432,7 @@ typedef struct {
      * the directory nodes being processed. It is used for managing the state
      * of the directory traversal process in a multi-threaded environment.
      */
-    alignas(64) QueueNode *queue;
+    QueueNode *queue;
     /** @brief Epoch counter for managing work distribution among threads.
      *
      * This atomic variable holds the current epoch value, which is used for
@@ -465,6 +464,8 @@ typedef struct {
     int err_fd;
     int log_fd;
     char log_file_spec[MAX_PATH_LEN];
+    int rmet_fd;
+    char *rmet_file_spec;
     /** @brief Flags for controlling the behavior of the lf utility.
      *
      * These flags can be combined using bitwise OR to specify multiple options.
@@ -485,7 +486,7 @@ typedef struct {
     time_t before;
     uint32_t max_depth;
     int reg_flags;
-    char *base_path;
+    char base_path[MAX_PATH_LEN];
     /** @brief Regular expressions for filtering files.
      *
      * The 're' and 'ere' fields hold compiled regular expressions for filtering
@@ -667,8 +668,8 @@ void log_close(LogCtx *log_ctx);
  * @param ... Variadic arguments for formatting the log message.
  */
 ATTR_FORMAT(printf, 7, 8)
-void log_write(const ll_e level, GlobalContext *__G, LogCtx *log_ctx, const char *file,
-               const char *func, const int line, const char *fmt, ...);
+void log_write(const ll_e level, GlobalContext *__G, LogCtx *log_ctx, const char *file, const char *func, const int line, const char *fmt, ...);
+void rmet_write(GlobalContext *__G, char *obj_name, void *obj_addr, size_t obj_size);
 /** @brief Macro for logging messages with a specified log level.
  *
  * This macro simplifies the process of logging messages by automatically
@@ -684,6 +685,11 @@ void log_write(const ll_e level, GlobalContext *__G, LogCtx *log_ctx, const char
     {                                                                \
         log_write(level, __G, log_ctx, __FILE__, __func__, __LINE__, \
                   fmt, ##__VA_ARGS__);                               \
+    }
+
+#define rmet_log(obj_name, obj_addr, obj_size)         \
+    {                                                  \
+        rmet_write(__G, obj_name, obj_addr, obj_size); \
     }
 
 #ifdef __cplusplus

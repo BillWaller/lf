@@ -104,7 +104,6 @@ char *file_types_p;
 char *perms_p;
 char *debug_p;
 char *log_p;
-static size_t path_data_alloc(GlobalContext *__G, const char *path, size_t len);
 static inline uint32_t node_alloc(GlobalContext *__G);
 static inline void node_free(GlobalContext *__G, uint32_t idx);
 
@@ -113,10 +112,8 @@ static inline void futex_wait_epoch(GlobalContext *__G, uint32_t expected_epoch)
 }
 
 static inline void futex_wake_workers(GlobalContext *__G, int count) {
-    ANNOTATE_HAPPENS_BEFORE(&__G->work_epoch);
     atomic_fetch_add_explicit(&__G->work_epoch, 1, memory_order_release);
     uint32_t waiting_workers = atomic_load_explicit(&__G->waiting_workers, memory_order_acquire);
-    ANNOTATE_HAPPENS_AFTER(&__G->waiting_workers);
     if (waiting_workers > 0)
         syscall(SYS_futex, &__G->work_epoch, FUTEX_WAKE_PRIVATE, count, NULL, NULL, 0);
 }
@@ -423,9 +420,12 @@ static struct argp argp = {options, parse_opt, args_doc, doc,
                            nullptr, nullptr, nullptr};
 
 int main(int argc, char **argv) {
+    setlocale(LC_NUMERIC, "");
     int stack_base;
     mm.stack_base = (uintptr_t)&stack_base;
-    GlobalContext *__G = (GlobalContext *)calloc(1, sizeof(GlobalContext));
+    // GlobalContext *__G = (GlobalContext *)malloc(sizeof(GlobalContext));
+    GlobalContext __g;
+    GlobalContext *__G = &__g;
     __G->count = 0;
     termination_status = TS_ERROR;
     __G->error_count = 0;
@@ -433,6 +433,8 @@ int main(int argc, char **argv) {
     __G->file_level_mask = 0;
     __G->f_logging = false;
     __G->log_fd = -1;
+    __G->rmet_fd = -1;
+    __G->rmet_file_spec = "/tmp/lf_rmet.log";
     __G->log_error_count = false;
     __G->nthreads = 0;
     __G->ignore_case = false;
@@ -449,14 +451,20 @@ int main(int argc, char **argv) {
     __G->count_silently = false;
     __G->sbuffer = _("4G");
     __G->xdev = false;
-    setlocale(LC_NUMERIC, "");
+    __G->re = NULL;
+    __G->ere = NULL;
+#ifdef DEBUG_STRUCT
+    rmet_log("__G",
+             &__g,
+             sizeof(GlobalContext));
+#endif
     char tmp_str[MAX_PATH_LEN];
     argp_parse(&argp, argc, argv, 0, 0, __G);
     if (lfargc > 0) {
         strnz__cpy(tmp_str, lfargs[0], MAXLEN - 1);
         expand_tilde(tmp_str, MAXLEN - 1);
         if (is_directory(tmp_str) || is_symlink_to_dir(tmp_str)) {
-            __G->base_path = strdup(tmp_str);
+            strncpy(__G->base_path, tmp_str, MAXLEN - 1);
         } else if (is_valid_regex(lfargs[0])) {
             __G->re = strdup(lfargs[0]);
             __G->flags |= LF_REGEX;
@@ -468,11 +476,11 @@ int main(int argc, char **argv) {
         }
     }
     if (lfargc > 1) {
-        if (!__G->base_path || __G->base_path[0] == '\0') {
+        if (__G->base_path[0] == '\0') {
             strnz__cpy(tmp_str, lfargs[1], MAXLEN - 1);
             expand_tilde(tmp_str, MAXLEN - 1);
             if (is_directory(tmp_str) || is_symlink_to_dir(tmp_str))
-                __G->base_path = strdup(tmp_str);
+                strncpy(__G->base_path, tmp_str, MAXLEN - 1);
         }
         if ((!(__G->flags & LF_REGEX)) && is_valid_regex(lfargs[1])) {
             __G->re = strdup(lfargs[1]);
@@ -485,8 +493,8 @@ int main(int argc, char **argv) {
             exit(EXIT_FAILURE);
         }
     }
-    if (__G->base_path == nullptr || __G->base_path[0] == '\0')
-        __G->base_path = strdup(".");
+    if (__G->base_path[0] == '\0')
+        strncpy(__G->base_path, ".", MAXLEN - 1);
     unsigned int nprocs = get_nprocs();
     if (nprocs == 0)
         nprocs = 1;
@@ -512,12 +520,12 @@ int main(int argc, char **argv) {
         fprintf(stderr, _("Errors: %zu\n"), __G->error_count);
         termination_status |= TS_ERROR;
     }
-    free(__G->base_path);
     free(__G->user_name);
-    free(__G->re);
-    free(__G->ere);
+    if (__G->re != NULL)
+        free(__G->re);
+    if (__G->ere != NULL)
+        free(__G->ere);
     free(__G->threads);
-    free(__G);
     exit(termination_status);
 }
 int sort_lf_output(GlobalContext *__G, int argc, char **argv) {
@@ -857,12 +865,16 @@ bool global_arena_create(GlobalContext *__G) {
         return false;
     }
     __G->queue = (QueueNode *)__G->arena;
+#ifdef DEBUG_STRUCT
+    rmet_log("__G->queue",
+             &__G->queue,
+             __G->arena_bytes);
+#endif
     for (size_t i = 0; i < QUEUE_NODES; i++) {
         atomic_init(&__G->ring[i].sequence, i);
         __G->queue[i].next_free = (uint32_t)(i + 1);
     }
     atomic_init(&__G->queue[QUEUE_NODES - 1].next_free, INVALID_NODE);
-    // __G->queue[QUEUE_NODES - 1].next_free = INVALID_NODE;
     atomic_init(&__G->free_head, 0);
     return true;
 }
@@ -888,10 +900,10 @@ void push_root_node(GlobalContext *__G, dev_t dev, ino_t ino) {
         .ino = ino,
     };
     memcpy(root_node.name, __G->base_path, root_node.name_len);
-    atomic_init(&__G->queue[0].child_dirs_remaining, 1);
     __G->queue_idx = root_idx;
     atomic_init(&__G->active_tasks, 1);
     mpmc_enqueue(__G, &root_node, __G->base_path, strlen(__G->base_path));
+    atomic_init(&__G->queue[0].child_dirs_remaining, 1);
     return;
 }
 /**
@@ -1011,7 +1023,6 @@ bool append_output_buffer(GlobalContext *__G, ThreadLocal *__tl, const char *pat
  */
 static inline uint32_t node_alloc(GlobalContext *__G) {
     uint64_t head = atomic_load_explicit(&__G->free_head, memory_order_acquire);
-    ANNOTATE_HAPPENS_AFTER(&__G->free_head);
     while (true) {
         uint32_t idx = (uint32_t)head;
         if (idx == INVALID_NODE) {
@@ -1023,7 +1034,6 @@ static inline uint32_t node_alloc(GlobalContext *__G) {
         uint32_t free_head = atomic_compare_exchange_weak_explicit(
             &__G->free_head, &head, new_head,
             memory_order_acquire, memory_order_relaxed);
-        ANNOTATE_HAPPENS_AFTER(&__G->free_head);
         if (free_head)
             return idx;
 #if defined(__x86_64__)
@@ -1045,11 +1055,9 @@ static inline uint32_t node_alloc(GlobalContext *__G) {
 static inline void node_free(GlobalContext *__G, uint32_t idx) {
     uint64_t head = atomic_load_explicit(&__G->free_head, memory_order_relaxed);
     while (true) {
-        ANNOTATE_HAPPENS_BEFORE(&__G->queue[idx].next_free);
         atomic_store_explicit(&__G->queue[idx].next_free, (uint32_t)head, memory_order_release);
         uint64_t tag = (head >> 32) + 1;
         uint64_t new_head = (tag << 32) | idx;
-        ANNOTATE_HAPPENS_BEFORE(&__G->free_head);
         if (atomic_compare_exchange_weak_explicit(
                 &__G->free_head, &head, new_head,
                 memory_order_release, memory_order_relaxed)) {
@@ -1081,12 +1089,9 @@ bool mpmc_enqueue(GlobalContext *__G, QueueNode *node, const char *path, size_t 
     while (true) {
         uint32_t seq = atomic_load_explicit(&__G->ring[pos & QUEUE_MASK].sequence,
                                             memory_order_acquire);
-        ANNOTATE_HAPPENS_AFTER(&__G->ring[pos & QUEUE_MASK].sequence);
         intptr_t diff = (intptr_t)seq - (intptr_t)pos;
         if (diff == 0) { // Success
-            uint32_t x_pos = atomic_compare_exchange_weak_explicit(&__G->enqueue_pos, &pos, pos + 1, memory_order_acquire, memory_order_relaxed);
-            ANNOTATE_HAPPENS_AFTER(&__G->enqueue_pos);
-            if (x_pos)
+            if (atomic_compare_exchange_weak_explicit(&__G->enqueue_pos, &pos, pos + 1, memory_order_acquire, memory_order_relaxed))
                 break;
         } else if (diff < 0) { // Queue full
             return false;
@@ -1105,7 +1110,6 @@ bool mpmc_enqueue(GlobalContext *__G, QueueNode *node, const char *path, size_t 
     }
     __G->queue[pos] = *node;
     memcpy(&__G->queue[pos].name, path, len);
-    ANNOTATE_HAPPENS_BEFORE(&__G->ring[pos].sequence);
     atomic_store_explicit(&__G->ring[pos].sequence,
                           pos + 1, memory_order_release);
     atomic_thread_fence(memory_order_release);
@@ -1149,17 +1153,14 @@ bool mpmc_bulk_enqueue(GlobalContext *__G, ThreadLocal *__tl) {
     for (uint32_t i = 0; i < count; i++) {
         uint32_t pos = atomic_load_explicit(&__G->enqueue_pos, memory_order_relaxed);
         while (true) {
-            RingSlot *slot = &__G->ring[pos & QUEUE_MASK];
-            uint32_t seq = atomic_load_explicit(&slot->sequence, memory_order_acquire);
-            ANNOTATE_HAPPENS_AFTER(&slot->sequence);
+            uint32_t seq = atomic_load_explicit(&__G->ring[pos & QUEUE_MASK].sequence, memory_order_acquire);
             intptr_t diff = (intptr_t)seq - (intptr_t)pos;
             if (diff == 0) {
                 if (atomic_compare_exchange_weak_explicit(
                         &__G->enqueue_pos, &pos, pos + 1,
                         memory_order_relaxed, memory_order_relaxed)) {
-                    slot->node_idx = allocated_indices[i];
-                    ANNOTATE_HAPPENS_BEFORE(&slot->sequence);
-                    atomic_store_explicit(&slot->sequence, pos + 1, memory_order_release);
+                    __G->ring[pos & QUEUE_MASK].node_idx = allocated_indices[i];
+                    atomic_store_explicit(&__G->ring[pos & QUEUE_MASK].sequence, pos + 1, memory_order_release);
                     break;
                 }
             } else if (diff < 0) {
@@ -1175,6 +1176,7 @@ bool mpmc_bulk_enqueue(GlobalContext *__G, ThreadLocal *__tl) {
             }
         }
     }
+    atomic_thread_fence(memory_order_release);
     futex_wake_workers(__G, (int)count);
     return true;
 }
@@ -1187,33 +1189,24 @@ bool mpmc_bulk_enqueue(GlobalContext *__G, ThreadLocal *__tl) {
  * shutdown conditions and active tasks to determine when to stop waiting.
  *
  * @param __G Pointer to the global context.
- * @param out_node_idx Pointer to store the index of the dequeued QueueNode.
+ * @param q_pos Pointer to store the index of the dequeued QueueNode.
  * @return true if a node was successfully dequeued, false if the queue is empty
  *         or if shutdown conditions are met.
  */
-bool mpmc_dequeue(GlobalContext *__G, uint32_t *out_node_idx) {
+bool mpmc_dequeue(GlobalContext *__G, uint32_t *q_pos) {
     uint32_t pos = atomic_load_explicit(&__G->dequeue_pos, memory_order_relaxed);
     int spin_count = 0;
-
     while (true) {
         uint32_t shut_down = atomic_load_explicit(&__G->shut_down, memory_order_acquire);
-        ANNOTATE_HAPPENS_AFTER(&__G->shut_down);
         if (shut_down)
             return false;
-
-        RingSlot *slot = &__G->ring[pos & QUEUE_MASK];
-        uint32_t seq = atomic_load_explicit(&slot->sequence, memory_order_acquire);
-        ANNOTATE_HAPPENS_AFTER(&slot->sequence);
+        uint32_t seq = atomic_load_explicit(&__G->ring[pos & QUEUE_MASK].sequence, memory_order_acquire);
         intptr_t diff = (intptr_t)seq - (intptr_t)(pos + 1);
-
         if (diff == 0) {
-            uint32_t x_pos = atomic_compare_exchange_weak_explicit(&__G->dequeue_pos, &pos, pos + 1, memory_order_acquire, memory_order_relaxed);
-            ANNOTATE_HAPPENS_AFTER(&__G->dequeue_pos);
-            if (x_pos) {
+            if (atomic_compare_exchange_weak_explicit(&__G->dequeue_pos, &pos, pos + 1, memory_order_acquire, memory_order_relaxed)) {
                 // Read the 32-bit node index and release the ring slot
                 // immediately
-                *out_node_idx = __G->ring[pos & QUEUE_MASK].node_idx;
-                ANNOTATE_HAPPENS_BEFORE(&__G->ring[pos & QUEUE_MASK].sequence);
+                *q_pos = __G->ring[pos & QUEUE_MASK].node_idx;
                 atomic_store_explicit(&__G->ring[pos & QUEUE_MASK].sequence, pos + QUEUE_NODES, memory_order_release);
                 futex_wake_workers(__G, INT32_MAX);
                 return true;
@@ -1221,45 +1214,35 @@ bool mpmc_dequeue(GlobalContext *__G, uint32_t *out_node_idx) {
             spin_count = 0;
         } else if (diff < 0) {
             uint32_t active_tasks = atomic_load_explicit(&__G->active_tasks, memory_order_acquire);
-            ANNOTATE_HAPPENS_AFTER(&__G->active_tasks);
             if (active_tasks == 0) {
                 uint32_t check_pos = atomic_load_explicit(&__G->dequeue_pos, memory_order_acquire);
-                ANNOTATE_HAPPENS_AFTER(&__G->dequeue_pos);
                 uint32_t check_seq = atomic_load_explicit(
                     &__G->ring[check_pos & QUEUE_MASK].sequence, memory_order_acquire);
-                ANNOTATE_HAPPENS_AFTER(&__G->ring[check_pos & QUEUE_MASK].sequence);
                 if ((intptr_t)check_seq - (intptr_t)(check_pos + 1) < 0) {
                     atomic_exchange_explicit(&__G->shut_down, 1, memory_order_release);
-                    ANNOTATE_HAPPENS_AFTER(&__G->shut_down);
                     return false;
                 }
             }
-
             if (++spin_count < 256) {
 #if defined(__x86_64__)
                 __builtin_ia32_pause();
 #endif
             } else {
                 uint32_t epoch = atomic_load_explicit(&__G->work_epoch, memory_order_acquire);
-                ANNOTATE_HAPPENS_AFTER(&__G->work_epoch);
                 atomic_fetch_add_explicit(&__G->waiting_workers, 1, memory_order_acq_rel);
                 // Re-check shutdown and active_tasks AFTER incrementing
                 // waiting_workers
                 // to prevent a lost-wakeup deadlock!
                 shut_down = atomic_load_explicit(&__G->shut_down, memory_order_acquire);
-                ANNOTATE_HAPPENS_AFTER(&__G->shut_down);
                 active_tasks = atomic_load_explicit(&__G->active_tasks, memory_order_acquire);
-                ANNOTATE_HAPPENS_AFTER(&__G->active_tasks);
                 if (!shut_down && active_tasks > 0)
                     futex_wait_epoch(__G, epoch);
                 atomic_fetch_sub_explicit(&__G->waiting_workers, 1, memory_order_relaxed);
                 spin_count = 0;
             }
             pos = atomic_load_explicit(&__G->dequeue_pos, memory_order_acquire);
-            ANNOTATE_HAPPENS_AFTER(&__G->dequeue_pos);
         } else {
             pos = atomic_load_explicit(&__G->dequeue_pos, memory_order_acquire);
-            ANNOTATE_HAPPENS_AFTER(&__G->dequeue_pos);
         }
     }
 }
@@ -1358,7 +1341,6 @@ void *worker(void *arg) {
         finder(__G, &__tl);
         release_directory_chain(__G, q_pos);
         if (atomic_fetch_sub_explicit(&__G->active_tasks, 1, memory_order_acq_rel) == 1) {
-            ANNOTATE_HAPPENS_BEFORE(&__G->shut_down);
             atomic_store_explicit(&__G->shut_down, 1, memory_order_release);
             futex_wake_workers(__G, INT32_MAX);
         }
@@ -1523,14 +1505,14 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
             // --------------------------------------------------------------------
             // DIRECTORY PROCESSING
             // --------------------------------------------------------------------
-            if (__tl->effective_type == DT_DIR) {
+            if (__builtin_expect(__tl->effective_type == DT_DIR, 0)) {
                 __tl->depth = __G->queue[__tl->queue_idx].depth + 1;
                 if (__G->max_depth > 0 && __tl->depth + 1 > __G->max_depth)
                     continue;
                 // ----------------------------------------------------------------
                 // HIGH-PERFORMANCE CYCLE DETECTION (Only if links followed)
                 // ----------------------------------------------------------------
-                if (__G->follow_links && actual_type == DT_LNK) {
+                if (__builtin_expect(__G->follow_links && actual_type == DT_LNK, 0)) {
                     bool cycle_found = false;
                     char target_path[MAX_PATH_LEN];
                     //  = {'\0'};
@@ -1591,7 +1573,7 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
                 // --------------------------------------------------------
                 // CONDITIONALLY PRINT AS DIRECTORY
                 // --------------------------------------------------------
-                if (entry->d_name[0] == '.') {
+                if (__builtin_expect(entry->d_name[0] == '.', 0)) {
                     if (!__G->include_hidden && !__G->hidden_only)
                         continue;
                 } else {
@@ -1606,7 +1588,7 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
                 // --------------------------------------------------------
                 // FILE PROCESSING FAST-PATH
                 // --------------------------------------------------------
-                if (entry->d_name[0] == '.') {
+                if (__builtin_expect(entry->d_name[0] == '.', 0)) {
                     if (!__G->include_hidden && !__G->hidden_only)
                         continue;
                 } else {
@@ -1900,6 +1882,17 @@ void initialize_timer(GlobalContext *__G, LogCtx *log_ctx) {
     __G->p_int_sec = tp.tv_sec;
     __G->p_int_nsec = tp.tv_nsec;
 }
+/**
+ * @brief Generate a timestamp for logging purposes.
+ *
+ * This function retrieves the current time, calculates the elapsed time
+ * since the start of logging, and formats it into a timestamp string.
+ * The timestamp includes both the current time and the interval since
+ * the last log entry. The formatted timestamp is stored in the log context's
+ * time buffer.
+ *
+ * @param log_ctx Pointer to the log context where the timestamp will be stored.
+ */
 void coders_timestamp(LogCtx *log_ctx) {
     struct timespec tp;
     clock_gettime(CLOCK_REALTIME, &tp);
@@ -2017,6 +2010,41 @@ void log_open(GlobalContext *__G, LogCtx *log_ctx, size_t thread_id) {
                    cmenu_user, thread_id, ttyname);
     return;
 }
+void rmet_write(GlobalContext *__G,
+                char *obj_name,
+                void *obj_addr,
+                size_t obj_size) {
+    if (__G->rmet_fd == -1)
+        __G->rmet_fd = open(__G->rmet_file_spec, O_WRONLY | O_CREAT | O_TRUNC, 0o0644);
+    if (__G->rmet_fd == -1) {
+        close(__G->rmet_fd);
+        perror("Failed to open rmet file");
+    }
+    char tmp_str[MAXLEN];
+    ssnprintf(tmp_str, MAXLEN - 1, "%-35s %p %zu\n",
+              obj_name,
+              obj_addr,
+              obj_size);
+    size_t tmp_str_len = strlen(tmp_str);
+    if (write(__G->rmet_fd, tmp_str, tmp_str_len) == -1)
+        perror("Failed to write atomic rmet record");
+    return;
+}
+/**
+ * @brief Write a log message to the log file and/or display.
+ *
+ * This function checks the logging level against the configured masks and
+ * writes the formatted log message to the log file and/or standard error
+ * output. It handles log file rotation if the file exceeds the maximum size.
+ *
+ * @param level The logging level of the message.
+ * @param __G Pointer to the global context containing logging configuration.
+ * @param log_ctx Pointer to the log context for timestamping.
+ * @param file The source file name where the log call was made.
+ * @param func The function name where the log call was made.
+ * @param line The line number in the source file where the log call was made.
+ * @param fmt The format string for the log message, followed by any additional arguments.
+ */
 void log_write(const ll_e level, GlobalContext *__G, LogCtx *log_ctx, const char *file,
                const char *func, const int line, const char *fmt, ...) {
     if (!(__G->file_level_mask & ll_t[level].bits) &&

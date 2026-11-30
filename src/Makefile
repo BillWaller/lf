@@ -11,6 +11,7 @@ BUILD_TYPE=Debug
 # Uncomment the following line to enable thread sanitizer
 # Only use for debugging as it will slow down the build and execution
 # CC_EXTRA = -fsanitize=thread
+CC_EXTRA=-fno-eliminate-unused-debug-types
 EXP0=lf2
 EXP1=lf3
 EXP2=lf4
@@ -115,8 +116,8 @@ $(EXP3): $(EXP3).c $(EXP3).h
 whence:	whence.c
 	$(CC) 	$< -o $@
 
-lf.1.gz:	../docs/lf.md
-	pandoc -f markdown-smart -standalone --to man ../docs/lf.md -o lf.1
+lf.1.gz:	../docs/lf.1.md
+	pandoc -f markdown-smart -standalone --to man ../docs/lf.1.md -o lf.1
 	gzip -f lf.1
 
 clean:
@@ -148,6 +149,7 @@ valgrind: lf
 install:
 	install -CDp	lf    -t $(INSTALL_BIN_DIR)
 	install -CDp lf.1.gz	-t $(INSTALL_MAN_DIR)
+	./chkinst
 
 install_man:
 	install -CDp lf.1.gz	-t $(INSTALL_MAN_DIR)
