@@ -1266,11 +1266,6 @@ bool mpmc_dequeue(GlobalContext *__G, uint32_t *out_node_idx) {
     }
 }
 
-static inline void mpmc_release_slot(GlobalContext *__G, uint32_t pos) {
-    atomic_store_explicit(&__G->ring[pos & QUEUE_MASK].sequence,
-                          pos + QUEUE_NODES, memory_order_release);
-    // mpmc_release_slot(__G, pos);
-}
 // ----------------------------------------------------------------------
 // WORKER
 // ----------------------------------------------------------------------

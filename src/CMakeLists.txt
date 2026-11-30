@@ -57,9 +57,11 @@ find_program(GZIP_EXECUTABLE gzip)
 if(PANDOC_EXECUTABLE AND GZIP_EXECUTABLE)
     add_custom_command(
         OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/lf.1.gz
-        COMMAND ${PANDOC_EXECUTABLE} -f markdown-smart -standalone --to man ${CMAKE_CURRENT_SOURCE_DIR}/../docs/lf.md -o ${CMAKE_CURRENT_BINARY_DIR}/lf.1
+        COMMAND ${PANDOC_EXECUTABLE} -f markdown-smart -standalone --to man
+        ${CMAKE_CURRENT_SOURCE_DIR}/../docs/lf.1.md -o
+        ${CMAKE_CURRENT_BINARY_DIR}/lf.1
         COMMAND ${GZIP_EXECUTABLE} -f ${CMAKE_CURRENT_BINARY_DIR}/lf.1
-        DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/../docs/lf.md
+        DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/../docs/lf.1.md
         COMMENT "Generating compressed man page from Markdown"
     )
     add_custom_target(man ALL DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/lf.1.gz)

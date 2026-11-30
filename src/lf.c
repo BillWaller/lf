@@ -2,9 +2,12 @@
 // Copyright (C) 2025-2026 Bill Waller <
 // lf - A lightning fast, lock-free, multi-threaded file finder for linux
 // lflfmtff
+#ifndef _GNU_SOURCE
 #define _GNU_SOURCE
+#endif
+#ifndef _XOPEN_SOURCE
 #define _XOPEN_SOURCE 700
-
+#endif
 #include "lf.h"
 #include <argp.h>
 #include <dirent.h>
@@ -423,9 +426,9 @@ int main(int argc, char **argv) {
     setlocale(LC_NUMERIC, "");
     int stack_base;
     mm.stack_base = (uintptr_t)&stack_base;
-    // GlobalContext *__G = (GlobalContext *)malloc(sizeof(GlobalContext));
-    GlobalContext __g;
-    GlobalContext *__G = &__g;
+    // GlobalContext __g;
+    // GlobalContext *__G = &__g;
+    GlobalContext *__G = (GlobalContext *)malloc(sizeof(GlobalContext));
     __G->count = 0;
     termination_status = TS_ERROR;
     __G->error_count = 0;
@@ -464,7 +467,7 @@ int main(int argc, char **argv) {
         strnz__cpy(tmp_str, lfargs[0], MAXLEN - 1);
         expand_tilde(tmp_str, MAXLEN - 1);
         if (is_directory(tmp_str) || is_symlink_to_dir(tmp_str)) {
-            strncpy(__G->base_path, tmp_str, MAXLEN - 1);
+            strnz__cpy(__G->base_path, tmp_str, MAXLEN - 1);
         } else if (is_valid_regex(lfargs[0])) {
             __G->re = strdup(lfargs[0]);
             __G->flags |= LF_REGEX;
@@ -480,7 +483,7 @@ int main(int argc, char **argv) {
             strnz__cpy(tmp_str, lfargs[1], MAXLEN - 1);
             expand_tilde(tmp_str, MAXLEN - 1);
             if (is_directory(tmp_str) || is_symlink_to_dir(tmp_str))
-                strncpy(__G->base_path, tmp_str, MAXLEN - 1);
+                strnz__cpy(__G->base_path, tmp_str, MAXLEN - 1);
         }
         if ((!(__G->flags & LF_REGEX)) && is_valid_regex(lfargs[1])) {
             __G->re = strdup(lfargs[1]);
@@ -494,7 +497,7 @@ int main(int argc, char **argv) {
         }
     }
     if (__G->base_path[0] == '\0')
-        strncpy(__G->base_path, ".", MAXLEN - 1);
+        strnz__cpy(__G->base_path, ".", MAXLEN - 1);
     unsigned int nprocs = get_nprocs();
     if (nprocs == 0)
         nprocs = 1;
@@ -1153,14 +1156,15 @@ bool mpmc_bulk_enqueue(GlobalContext *__G, ThreadLocal *__tl) {
     for (uint32_t i = 0; i < count; i++) {
         uint32_t pos = atomic_load_explicit(&__G->enqueue_pos, memory_order_relaxed);
         while (true) {
-            uint32_t seq = atomic_load_explicit(&__G->ring[pos & QUEUE_MASK].sequence, memory_order_acquire);
+            RingSlot *slot = &__G->ring[pos & QUEUE_MASK];
+            uint32_t seq = atomic_load_explicit(&slot->sequence, memory_order_acquire);
             intptr_t diff = (intptr_t)seq - (intptr_t)pos;
             if (diff == 0) {
                 if (atomic_compare_exchange_weak_explicit(
                         &__G->enqueue_pos, &pos, pos + 1,
                         memory_order_relaxed, memory_order_relaxed)) {
-                    __G->ring[pos & QUEUE_MASK].node_idx = allocated_indices[i];
-                    atomic_store_explicit(&__G->ring[pos & QUEUE_MASK].sequence, pos + 1, memory_order_release);
+                    slot->node_idx = allocated_indices[i];
+                    atomic_store_explicit(&slot->sequence, pos + 1, memory_order_release);
                     break;
                 }
             } else if (diff < 0) {
@@ -1176,7 +1180,6 @@ bool mpmc_bulk_enqueue(GlobalContext *__G, ThreadLocal *__tl) {
             }
         }
     }
-    atomic_thread_fence(memory_order_release);
     futex_wake_workers(__G, (int)count);
     return true;
 }
@@ -1200,7 +1203,8 @@ bool mpmc_dequeue(GlobalContext *__G, uint32_t *q_pos) {
         uint32_t shut_down = atomic_load_explicit(&__G->shut_down, memory_order_acquire);
         if (shut_down)
             return false;
-        uint32_t seq = atomic_load_explicit(&__G->ring[pos & QUEUE_MASK].sequence, memory_order_acquire);
+        RingSlot *slot = &__G->ring[pos & QUEUE_MASK];
+        uint32_t seq = atomic_load_explicit(&slot->sequence, memory_order_acquire);
         intptr_t diff = (intptr_t)seq - (intptr_t)(pos + 1);
         if (diff == 0) {
             if (atomic_compare_exchange_weak_explicit(&__G->dequeue_pos, &pos, pos + 1, memory_order_acquire, memory_order_relaxed)) {
@@ -1446,7 +1450,7 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
             // -------------------------------------------------------------------
             // FILTER DIRECTORY ENTRIES
             // -------------------------------------------------------------------
-            if (__builtin_expect(actual_type == DT_DIR, 0)) {
+            if (actual_type == DT_DIR) {
                 if (entry->d_name[0] == '.') {
                     if (entry->d_name[1] == '\0')
                         continue;
@@ -1816,16 +1820,6 @@ static inline char *write_uint3d(char *p, long val) {
     *p++ = DIV100_TABLE[remainder * 2 + 1];
     return p;
 }
-/** @brief Write a two-digit unsigned integer to a buffer.
- *
- * This function takes a pointer to a buffer and a long integer value, and
- * writes the value as a two-digit string to the buffer. It uses the
- * precomputed DIV100_TABLE for efficient conversion.
- *
- * @param p Pointer to the buffer where the string will be written.
- * @param val The long integer value to be written as a two-digit string.
- * @return Pointer to the next position in the buffer after writing.
- */
 static inline char *write_uint2d(char *p, long val) {
     *p++ = DIV100_TABLE[val * 2];
     *p++ = DIV100_TABLE[val * 2 + 1];
@@ -1882,17 +1876,6 @@ void initialize_timer(GlobalContext *__G, LogCtx *log_ctx) {
     __G->p_int_sec = tp.tv_sec;
     __G->p_int_nsec = tp.tv_nsec;
 }
-/**
- * @brief Generate a timestamp for logging purposes.
- *
- * This function retrieves the current time, calculates the elapsed time
- * since the start of logging, and formats it into a timestamp string.
- * The timestamp includes both the current time and the interval since
- * the last log entry. The formatted timestamp is stored in the log context's
- * time buffer.
- *
- * @param log_ctx Pointer to the log context where the timestamp will be stored.
- */
 void coders_timestamp(LogCtx *log_ctx) {
     struct timespec tp;
     clock_gettime(CLOCK_REALTIME, &tp);
@@ -2030,21 +2013,6 @@ void rmet_write(GlobalContext *__G,
         perror("Failed to write atomic rmet record");
     return;
 }
-/**
- * @brief Write a log message to the log file and/or display.
- *
- * This function checks the logging level against the configured masks and
- * writes the formatted log message to the log file and/or standard error
- * output. It handles log file rotation if the file exceeds the maximum size.
- *
- * @param level The logging level of the message.
- * @param __G Pointer to the global context containing logging configuration.
- * @param log_ctx Pointer to the log context for timestamping.
- * @param file The source file name where the log call was made.
- * @param func The function name where the log call was made.
- * @param line The line number in the source file where the log call was made.
- * @param fmt The format string for the log message, followed by any additional arguments.
- */
 void log_write(const ll_e level, GlobalContext *__G, LogCtx *log_ctx, const char *file,
                const char *func, const int line, const char *fmt, ...) {
     if (!(__G->file_level_mask & ll_t[level].bits) &&

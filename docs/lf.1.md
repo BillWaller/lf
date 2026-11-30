@@ -368,9 +368,9 @@ Compare number of files found in the current working directory by find, fd, and 
 
 List all man pages that begin with "view" in MANPATH.
 
-    Using the script, ~/menuapp/bin/lf_path_str.sh, type:
+    Using the script, ~/menuapp/bin/lfmp.sh, type:
 
-    lf_path_str.sh $MANPATH '\/view.*$'
+    lfmp.sh $MANPATH '\/view.*$'
 
     Output:
 
@@ -391,7 +391,7 @@ List all man pages that begin with "view" in MANPATH.
 
     This can be verified with the two following commands:
 
-    lf_path_str.sh $PATH '\/view$'
+    lfmp.sh $PATH '\/view$'
 
     Output:
 
@@ -406,6 +406,17 @@ List all man pages that begin with "view" in MANPATH.
     Output:
 
     VIM - Vi IMproved 9.2 (2026 Feb 14)
+
+# TROUBLESHOOTING
+
+/bin is a symbolic link to /usr/bin, and lf does not traverse symbolic links by defeult. 
+
+```bash
+lf /bin
+OPEN_FAIL,/bin,40:Too many levels of symbolic links
+```
+
+Solution: specify the -L option to follow symbolic links.
 
 # REPORTING BUGS
 
