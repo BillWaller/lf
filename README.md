@@ -467,19 +467,77 @@ Usage:
 lf [option ...] [path] | xargs [option ...] [command] [initial-argument ...]
 ```
 
+## lf Examples:
+
+### Short format sorted
+
+```bash
+lf -S
+work/lf_notes/
+work/lf_notes/bulk_prefetch.md
+work/lf_notes/notes_adaptive_backoff.md
+work/lf_notes/notes_cache_line.md
+work/lf_notes/notes_cpu_affinity.md
+work/lf_notes/notes_ring_buffer_bench.md
+work/logs/
+work/logs/async_lockless_log.c
+work/logs/async_log.c
+work/logs/atomic_append.c
+work/logs/cycle_log_file.c
+work/logs/ui_backend.h
+work/logs/xx
+work/macros
+work/macros.c
+```
+
+### Long format sorted
+
+```bash
+lf -td -S | xargs ls -l
+
+work/regex/:
+total 8
+-rw-r--r-- 1 bill bill 1469 Nov 12 16:32 regex.md
+drwxr-xr-x 2 bill bill 4096 Nov 12 16:32 thread
+
+work/regex/thread/:
+total 0
+
+work/ring/:
+total 12
+-rw-r--r-- 1 bill bill 1733 Oct 31 10:29 bulk.c
+-rw-r--r-- 1 bill bill 1001 Oct 31 10:31 cache_line_alignment.md
+-rw-r--r-- 1 bill bill 3323 Oct 31 10:30 ghost_read.md
+```
+
+### lf as Pick input
+
 For a tui interface, augment lf with C-Menu or C-Menu pick, which allows you to select individual or multiple files from the output of lf. See:
 
 ```bash
 man pick
 ```
 
-* If you have C-Menu installed, you can use the following command to select
-files from the output of lf. The pick command displays previews of the files in
-a separate window as you move the selector bar and you can press the space bar
-to open the selected file in your favorite editor or image manipulation program.
+* If you have C-Menu installed, you can use pick to select files from the output of lf.
+
+This pick command displays lf output in pick window, and a preview of each file is displayed in a separate window as you move the selector bar. When you find the file you want, press the space bar to open in your editor. This makes going through the Rustlings exercises a breeze. The following command displays all Rust source files in the exercises directory, and opens the selected file in nvim.
 
 ```bash
 !pick -S "lf rustlings -L \".*exercises.*\.rs$\" -d4 -S -T9" -v -n 1 -T "Rustlings Source - Edit" -c "nvim %%"
+```
+
+#### lf and Pick with Rustlings Exercises
+
+![lf Rustlings Exercises](graphics/rustlings-a2.png)
+
+
+#### lf and Pick with Gimp
+
+In the C-Menu description file, main.m, the following line displays lf output in
+a pick window previews each file in a separate window as you move the selector bar. To edit the file highlighted by the selector bar, press the space bar.
+
+```bash
+!pick -S "lf -S photos -d3" -v -n 1 -T "Mixed Files" -c "gimp %%"
 ```
 
 ![lf with pick](graphics/View_Photos.png)
