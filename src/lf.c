@@ -246,7 +246,9 @@ static error_t parse_opt(int key, char *arg, struct argp_state *state) {
                 case 'C': // COUNT_ERRORS
                     __G->disp_level_mask |= ll_t[COUNT_ERRORS].bits;
                     break;
+                case '0':
                 case 'O': // ONLY_ERRORS
+                    __G->only_errors = true;
                     __G->disp_level_mask |= ll_t[ONLY_ERRORS].bits;
                     break;
                 default:
@@ -289,7 +291,9 @@ static error_t parse_opt(int key, char *arg, struct argp_state *state) {
                 case 'C': // COUNT_ERRORS
                     __G->file_level_mask |= ll_t[COUNT_ERRORS].bits;
                     break;
+                case '0':
                 case 'O': // ONLY_ERRORS
+                    __G->only_errors = true;
                     __G->file_level_mask |= ll_t[ONLY_ERRORS].bits;
                     break;
                 default:
@@ -457,6 +461,7 @@ int main(int argc, char **argv) {
     __G->xdev = false;
     __G->re = NULL;
     __G->ere = NULL;
+    __G->only_errors = false;
 #ifdef DEBUG_STRUCT
     rmet_log("__G",
              &__g,

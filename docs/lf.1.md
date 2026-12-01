@@ -318,10 +318,10 @@ List all files in the /usr directory that are owned by the user "bill":
 List only broken or cyclic symbolic links:
 
     -D5 tells lf to print messages about broken symbolic links.
-    -D8 tells lf to print only error messages.
+    -DO tells lf to print only error messages.
     Option arguments may be combined in any order. For example:
 
-    lf -L -D85 /path/to/directory
+    lf -L -DO5 /path/to/directory
 
     Sample output:
 
@@ -330,7 +330,7 @@ List only broken or cyclic symbolic links:
     Errors: 2
 
     Always delete the link listed on the left, not the target on the right.
-    -D58 is the preferred way to find broken or cyclic symbolic links.
+    -D5O is the preferred way to find broken or cyclic symbolic links.
     The 5 tells lf to report bad links and 8 to only report errors.
 
 List all files in the /tmp directory that are symbolic links:
@@ -363,66 +363,79 @@ Compare number of files found in the current working directory by find, fd, and 
     580
 
     Note: Subtract 1 from the count reported by find as it includes the top-level
-    base path. fd and lf do not include the top-level base path as that would be
-    tautological.
+    base path. fd and lf exclude the top-level base path as it would be tautological.
 
-List all man pages that begin with "view" in MANPATH.
+* Listing system files:
 
-    To use the script, ~/menuapp/bin/lfmp.sh, type:
+    lfmp is a shell script that executes lf on each path specified in a colon
+    separated string of paths. The script will be installed in the same directory as
+    lf. 
+
+    libs is a shell script that prints the system library search path. The script will be installed in the same directory as lf.
+
+* To list all locations of libcm.so in the system library search path:
 
 ```bash
-    lfmp.sh $MANPATH '\/view.*$'
-
-    Output:
-
-    /home/bill/menuapp/man/man1/view.1.gz
-    /usr/share/man/de/man1/view.1.gz
-    /usr/share/man/da/man1/view.1.gz
-    /usr/share/man/ru/man1/view.1.gz
-    /usr/share/man/ja/man1/view.1.gz
-    /usr/share/man/tr/man1/view.1.gz
-    /usr/share/man/fr/man1/view.1.gz
-    /usr/share/man/pl/man1/view.1.gz
-    /usr/share/man/sv/man1/view.1.gz
-    /usr/share/man/it/man1/view.1.gz
-    /usr/share/man/man1/view.1.gz
+lfmp $(libs) '\/libcm\.so'
+/home/bill/menuapp/lib64/libcm.so.0.2.9
+/home/bill/menuapp/lib64/libcm.so
+/home/bill/menuapp/lib64/libcm.so.0
+/lib64/libcm.so.0.2.9
 ```
 
-    NOTE: Only the first file listed is C-Menu view's manual page. I suspect the
-    remainder are symbolic links to vim.
+* To List all man pages that begin with "view" in MANPATH.
+
+    First, use manpath to set the MANPATH environment variable.
+
+```bash
+    manpath >/dev/null 2>&1
+```
+
+```bash
+lfmp $MANPATH '\/view.*$'
+/home/bill/menuapp/man/man1/view.1.gz
+/usr/share/man/de/man1/view.1.gz
+/usr/share/man/da/man1/view.1.gz
+/usr/share/man/ru/man1/view.1.gz
+/usr/share/man/ja/man1/view.1.gz
+/usr/share/man/tr/man1/view.1.gz
+/usr/share/man/fr/man1/view.1.gz
+/usr/share/man/pl/man1/view.1.gz
+/usr/share/man/sv/man1/view.1.gz
+/usr/share/man/it/man1/view.1.gz
+/usr/share/man/man1/view.1.gz
+```
+
+    NOTE: Only the first file listed is C-Menu view's manual page. The remainder are symbolic links to the vim manual page.
 
     This can be verified with the two following commands:
 
 ```bash
-    lfmp.sh $PATH '\/view$'
-
-    Output:
-
-    /home/bill/menuapp/bin/view
-    /usr/bin/view
-    /bin/view
+lfmp $PATH '\/view$'
+/home/bill/menuapp/bin/view
+/usr/bin/view
+/bin/view
 ```
 
 ```bash
-    Then type:
-
     /bin/view --version | head -1
-
-    Output:
-
     VIM - Vi IMproved 9.2 (2026 Feb 14)
 ```
 
 # TROUBLESHOOTING
 
-/bin is a symbolic link to /usr/bin, and lf does not traverse symbolic links by defeult. 
+The following error description provided by the operating system may be misleading.
 
 ```bash
 lf /bin
 OPEN_FAIL,/bin,40:Too many levels of symbolic links
 ```
 
-Solution: specify the -L option to follow symbolic links.
+A better description might be:
+
+```bash
+/bin is a symbolic link. Use the lf -L option to follow links.
+```
 
 # REPORTING BUGS
 
