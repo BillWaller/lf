@@ -37,8 +37,9 @@
 #include <sys/types.h>
 #include <time.h>
 #include <unistd.h>
+#ifdef F_VALGRIND
 #include <valgrind/helgrind.h>
-
+#endif
 MemMetrics mm;
 char em0[MAXLEN];
 char em1[MAXLEN];

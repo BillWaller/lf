@@ -33,11 +33,19 @@ add_compile_options(
     -Wno-unused-const-variable -Wno-unused-macros
 )
 
+if(FSANITIZE_THREAD)
+    add_compile_options(-fsanitize=thread)
+    add_link_options(-fsanitize=thread)
+endif()
+if(FSANITIZE_ADDRESS)
+    add_compile_options(-fsanitize=address)
+    add_link_options(-fsanitize=address)
+endif()
+
 if(CMAKE_BUILD_TYPE STREQUAL "Release")
     add_compile_options(-O3 -s -fPIC)
     add_link_options(-s)
 else()
-    # Debug Build Options
     add_compile_options(-O0 -g3 -fPIC -fno-omit-frame-pointer -rdynamic)
     add_link_options(-g3 -fno-omit-frame-pointer -rdynamic)
 endif()

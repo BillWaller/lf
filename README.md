@@ -4,17 +4,17 @@
 
 Moore's Law has hit a wall, and the days of exponential CPU performance growth are over. Nevertheless, consumers still expect performance improvements with each new product generation. Will you be the developer who delivers the performance they want? In the past, you could benefit from rapidly evolving hardware and capitalize on the illusion that your software was delivering the performance, but those days are rapidly coming to an end. You can still get massive performance gains, but consumer competition from Hyper-scale data centers has driven costs through the roof.
 
-The truth is that most users don't care about the number of cores in the CPU, the clock speed, or the number of lines of code. What they care about is snap. They want responsiveness. Press the button. Get the answer immediately, like a light switch. Electricity travels at nearly the speed of light, right? So, why should it take a quarter of a second to find a file. The users are right.
+Most users don't care about the number of cores in the CPU, the clock speed, or the number of lines of code, but they do want responsiveness. Press the button. Get the answer immediately, like a light switch. Electricity travels at nearly the speed of light, right? So, why should it take a quarter of a second to find a file. The users are right.
 
-Over the past 30 years, developers have been more concerned with completing development projects on time and within budget than with performance. One prominent industry spokesman even said, "Don't waste time doing anything to make your code faster." And, he was right. Developers were using inherently low performance languages like Java, Python, and C# to build applications that were inherently slow, and that was appropriate for the time. The next generation of machines would fix it. Fast forward to 2026, and all that bloatware is taking a toll on overall system performance. That's why the big data centers, the people who really know the value of compute are using $10,000 GPUs and redesigning their applications in C and C++ to reclaim the value of their investment in hardware.
+Over the past 30 years, developers have understandably been more concerned with completing development projects on time and within budget than with performance. One prominent industry spokesman even said, "Don't waste time doing anything to make your code faster. The next generation of hardware will take care of that." And, he was right. Developers were using inherently low performance languages like Java, Python, and C# to deliver applications as quickly as possible. Fast forward to 2026, and layer after layer of bloatware is taking a toll on overall system performance. That's why the big data centers, those whose profitability depends on the value of compute are using $10,000 GPUs and redesigning their applications in C and C++ to reclaim the value of their investment in hardware.
 
-It's not about the time savings in a single operation, but the cumulative time of perhaps hundreds, thousands, or millions of operations over the course of a day, week, or month. Because a file finder is a core component of applications that deal with large numbers of files, and most do, even if your large file system application is blindingly fast, its performance is capped by the rate of file discovery and filtering by the finder. lf is three to ten times faster than its mainstream competitors and it is the tool that will give your application an astonishing competitive edge.
+It's not the time saved in a single operation, but the cumulative time of perhaps hundreds, thousands, or millions of operations over the course of a day, week, or month. Because a file finder is a core component of applications that deal with large numbers of files, and most do, even if your large file system application is blindingly fast, its performance is capped by the rate of file discovery and filtering by the finder. lf is three to ten times faster than its mainstream competitors, and it is the foundational component that can give your application an astonishing competitive edge.
 
-How do we do it? With the current state of processor technology, the only dependable way to get significant gains in performance is to use more cores, and that means the software has to be specifically designed to take advantage of multiple concurrent threads. That can be notoriously difficult, but lf takes care of it for you. lf is a multi-threaded file finder that leverages multi-core processors to provide lightning fast file discovery and filtering giving your application a real chance to deliver spectacular performance.
+How do we do it? With the current state of processor technology, the only dependable way to get significant gains in performance is to use more cores, and that means the software has to be specifically designed to take advantage of multiple concurrent threads. That can be notoriously difficult, but lf takes care of it for you. lf is a multi-threaded file finder that leverages multi-core processors to provide lightning fast file discovery and filtering, unleashing your application's spectacular performance.
 
-lf is a high performance file finder that can be used to generate file lists for pick, shell pipelines, or custom scripts. lf is comparable to the popular find command, but unlike find, lf is extremely user-friendly and ridiculously fast.
+lf is a high performance file finder that can be used to generate file lists for pick, shell pipelines, or custom scripts. lf is comparable to the popular find command, but much easier to use and ridiculously fast.
 
-To say that lf is fast is understated. It is easily ten times faster than find, and, twice as fast as fd. lf handles huge directories with ease. It can be used to find files based on name, type, date, size, and other attributes, making it a powerful tool for file discovery and filtering. It also has an option that only reports cyclic and broken links.
+lf is easily ten times faster than find, and, three times as fast as fd, and it handles huge directories with ease. lf can be used to find files based on extended regular expressions, name, type, date, size, and other attributes, making it a powerful tool for file discovery and filtering. lf emits error messages, including cyclic links to the standard error device so you won't be wondering why your files are missing. As a single binary file, lf is easy to install and use.
 
 ![lf help Screenshot](graphics/lf.help.png)
 
@@ -130,11 +130,34 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 ## lf Quality Assurance
 
-If you want to contribute code to lf, you will need to certify that your patches
-have been applied to the appropriate lf branch, and that you have successfully
-tested the resulting code with valgrind and helgrind. This is to ensure that the code is free of memory leaks and race conditions, and that it meets the quality standards of the lf project.
+If you want to contribute code to lf, you must certify that your patches have been applied to the appropriate lf branch, and that you have successfully tested the merged code with -fsanitize=thread and -fsanitize=address. This is to ensure that the code is free of memory leaks and race conditions.
 
-NOTE: You may also want to test your code with -fsanitize=thread and -fsanitize=address. The distribution releases of lf have been tested with -fsanitize=thread and -fsanitize=address and no errors were found.
+Helgrind is notorious for producing false positives, and it gets worse as complexity rises. If you get a Helgrind error, it is not necessarily a bug in your code. It may be a false positive, or it may be a bug in the Helgrind tool itself. Therefore, you should not assume that a Helgrind error is a bug in your code. You should investigate the error and determine whether it is a real bug or a false positive.
+
+## -fsanitize=thread and -fsanitize=address
+
+The gold standard for determining if a C program has concurrency conflicts is to run the code after compilation with -fsanitize=thread and -fsanitize=address, as these tools are aware of compiler and runtime internals.
+
+If you get a Helgrind error, but no errors with -fsanitize=thread and -fsanitize=address, then it is likely a false positive. If you get errors with -fsanitize=thread and -fsanitize=address, then it is likely a real bug in your code.
+
+Distribution releases of lf are tested with -fsanitize=thread and -fsanitize=address with no errors found.
+
+* To run with -fsanitize=thread or -fsanitize=address, edit lf/src/build.sh, change the build type to "Debug" and uncomment the appropriate line.
+
+```bash
+EXTRA="-DFSANITIZE_THREAD=ON"
+# EXTRA="-DFSANITIZE_ADDRESS=ON"
+cmake -B build -DCMAKE_BUILD_TYPE=Debug -DCMAKE_EXPORT_COMPILE_COMMANDS=ON $EXTRA
+cmake --build build
+```
+
+then:
+
+```bash
+    ./lf -H
+```
+
+If there are concurrency conflicts, you will see a report of the errors.
 
 ### Helgrind output
 
@@ -150,7 +173,7 @@ NOTE: You may also want to test your code with -fsanitize=thread and -fsanitize=
 ==792531== the cost of reduced accuracy of conflicting-access information
 ==792531== ERROR SUMMARY: 0 errors from 0 contexts (suppressed: 135 from 10)
 --792531-- 
---792531-- used_suppression:    135 helgrind-glibc2X-005 /usr/libexec/valgrind/default.supp:1022
+--792531-- used_suppression:    135 Helgrind-glibc2X-005 /usr/libexec/valgrind/default.supp:1022
 ==792531== 
 ==792531== ERROR SUMMARY: 0 errors from 0 contexts (suppressed: 135 from 10)
 ```
@@ -176,11 +199,11 @@ NOTE: You may also want to test your code with -fsanitize=thread and -fsanitize=
 ---
 ---
 
-Before running valgrind or helgrind, you must build the Debug variant of lf. This is because valgrind and helgrind require debug symbols to be present in the binary in order to provide meaningful output. If you try to run valgrind or helgrind on a Release build, you will get a lot of warnings and errors that are not relevant to your code.
+Before running Valgrind or Helgrind, you must build the Debug variant of lf. This is because Valgrind and Helgrind require debug symbols to be present in the binary in order to provide meaningful output. If you try to run Valgrind or Helgrind on a Release build, you will get a lot of warnings and errors that are not relevant to your code.
 
 ### Valgrind and Helgrind How To
 
-- To run valgrind:
+- To run Valgrind:
 
 ```bash
 cmake --build build --target valgrind
@@ -192,19 +215,19 @@ cmake --build build --target valgrind
 cmake --build build --target helgrind
 ```
 
-After running helgrind, you will find the output in src/helgrind/helgrind.out.
+After running Helgrind, you will find the output in src/helgrind/helgrind.out.
 
 ### Helgrind Condensed Format
 
-Because the helgrind report is notoriously verbose, circuitous, and difficult to read, we provide our Condensed Format Helgrind report with lf. The native Helgrind output used as input for the following Helgrind Condensed Format was 26 pages long. The Condensed Format is less than 3 pages, and includes a summary of errors, conflicts, and relevant code lines. It is convenient, concise, easy to read, and provides more information than native Helgrind. It's everything you need to and nothing you don't. You get a clear picture of what is going on in the code. Here's how to use it:
-
-After running "make helgrind", change to the src/helgrind directory and run the following command:
+Because the Helgrind report is notoriously voluminous, circuitous, and difficult to read, we have provided our Condensed Format Helgrind Report with lf. After running Helgrind, chdir to the lf/src/helgrind directory and run the following command:
 
 ```bash
     ./fmt_helgrind.sh
 ```
 
-This will create a file named helgrind_s1.out in the src/helgrind directory and make backup copies of lf.c and lf.h as lf_1.c and lf_1.h respectively. The numbers appended to the files increment sequentially for each iteration of fmt_helgrind.sh. This will be helpful in the event that your modifications have broken lf and you need to revert to a previous iteration.
+This script takes the native Helgrind output, often 10s of pages, and condenses it into a concise and readable format. The Condensed Format includes a convenient cross reference of conflicts and matching numbered code lines.
+
+The script creates a sequentially numbered report named helgrind_s[n].out in the src/Helgrind directory and make backup copies of lf.c and lf.h as lf_[n].c and lf_[n].h respectively. This is helpful in the event that modifications break lf and the developer needs to revert to a previous iteration.
 
 
 ```
@@ -289,7 +312,7 @@ cntxt errors action size  at_addr by_addr fn                          thread  li
 ```
 
 ```
-Helgrind Condensed Format - Line Number Cross Reference
+Helgrind Condensed Format - Cross Reference
 
 line_no errors Conflicts
 ------- ------ -------------------------------------------------
@@ -378,8 +401,9 @@ Helgrind Condensed Format - Relevant Code Listing
   1135	                atomic_store_explicit(&__G->ring[pos & QUEUE_MASK].sequence, pos + QUEUE_NODES, memory_order_release);
 ```
 
-Of course, we wouldn't distribute lf with helgrind or valgrind errors. Here's
-what it looks like when you run lf with helgrind and no errors are found:
+If you run Helgrind and don't get a zero errors count, build with -fsanitize and
+run the target program again. If you still get errors, then you have a real bug in your code. If you don't get any errors, then you have a false positive from Helgrind.
+
 
 ```
 Helgrind, a thread error detector
@@ -421,7 +445,7 @@ or
 cc -std=gnu2y lf.c -o lf
 ```
 
-However, you wont get the benefits of the CMake build system, such as easy configuration, dependency management, cross-platform support, integrated valgrind and helgrind actions, and language support.
+However, you wont get the benefits of the CMake build system, such as easy configuration, dependency management, cross-platform support, integrated Valgrind and Helgrind actions, and language support.
 
 The CMake build creates a file in the lf/src directory named compile_commands.json which is used by many IDEs and code editors to provide code completion, navigation, and other features. And, you can also use the CMake build system to generate project files for your IDE or code editor, so that you can use its built-in build and run features.
 
@@ -449,10 +473,17 @@ For a tui interface, augment lf with C-Menu or C-Menu pick, which allows you to 
 man pick
 ```
 
+* If you have C-Menu installed, you can use the following command to select
+files from the output of lf. The pick command displays previews of the files in
+a separate window as you move the selector bar and you can press the space bar
+to open the selected file in your favorite editor or image manipulation program.
 
 ```bash
 !pick -S "lf rustlings -L \".*exercises.*\.rs$\" -d4 -S -T9" -v -n 1 -T "Rustlings Source - Edit" -c "nvim %%"
 ```
+
+![lf with pick](graphics/View_Photos.png)
+
 
 ## Limitations
 

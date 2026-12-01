@@ -10,11 +10,13 @@ BUILD_TYPE=Release
 BUILD_TYPE=Debug
 # Uncomment the following line to enable thread sanitizer
 # Only use for debugging as it will slow down the build and execution
-# CC_EXTRA = -fsanitize=thread
-CC_EXTRA=-fno-eliminate-unused-debug-types
+# CC_EXTRA=-fsanitize=thread
+# CC_EXTRA=-fsanitize=address
+# CC_EXTRA=-fno-eliminate-unused-debug-types
+# CC_EXTRA=-DF_VALGRIND
 EXP0=lf2
-EXP1=lf3
-EXP2=lf4
+# EXP1=lf3
+# EXP2=lf4
 EXP3=
 ifndef PREFIX
 	PREFIX=/usr/local

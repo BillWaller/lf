@@ -368,8 +368,9 @@ Compare number of files found in the current working directory by find, fd, and 
 
 List all man pages that begin with "view" in MANPATH.
 
-    Using the script, ~/menuapp/bin/lfmp.sh, type:
+    To use the script, ~/menuapp/bin/lfmp.sh, type:
 
+```bash
     lfmp.sh $MANPATH '\/view.*$'
 
     Output:
@@ -385,12 +386,14 @@ List all man pages that begin with "view" in MANPATH.
     /usr/share/man/sv/man1/view.1.gz
     /usr/share/man/it/man1/view.1.gz
     /usr/share/man/man1/view.1.gz
+```
 
     NOTE: Only the first file listed is C-Menu view's manual page. I suspect the
     remainder are symbolic links to vim.
 
     This can be verified with the two following commands:
 
+```bash
     lfmp.sh $PATH '\/view$'
 
     Output:
@@ -398,7 +401,9 @@ List all man pages that begin with "view" in MANPATH.
     /home/bill/menuapp/bin/view
     /usr/bin/view
     /bin/view
+```
 
+```bash
     Then type:
 
     /bin/view --version | head -1
@@ -406,6 +411,7 @@ List all man pages that begin with "view" in MANPATH.
     Output:
 
     VIM - Vi IMproved 9.2 (2026 Feb 14)
+```
 
 # TROUBLESHOOTING
 

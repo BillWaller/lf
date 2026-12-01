@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # benchlf
 # relative performance of top file finders, find, fd, and lf
-directory="/usr/share"
+directory="/home/bill"
 
 a[0]="find $directory"
 a[1]="fd . -H -I $directory"
-a[3]="./build/lf -H $directory"
-PUT="./build/lf"
+a[3]="./lf2 -H $directory"
+a[4]="./lf -H $directory"
+PUT="./lf"
 
 red="[0;31m"
 green="[0;32m"

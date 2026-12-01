@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+
+# EXTRA=-DFSANITIZE_THREAD=ON
+# EXTRA=-DFSANITIZE_ADDRESS=ON
+cmake -B build -DCMAKE_BUILD_TYPE=Debug -DCMAKE_EXPORT_COMPILE_COMMANDS=ON $EXTRA
+cmake --build build
