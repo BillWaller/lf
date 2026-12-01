@@ -469,6 +469,8 @@ lf [option ...] [path] | xargs [option ...] [command] [initial-argument ...]
 
 ## lf Examples:
 
+[lf manual page](docs/lf.1.md)
+
 ### Short format sorted
 
 ```bash
