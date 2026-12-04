@@ -373,7 +373,10 @@ Compare number of files found in the current working directory by find, fd, and 
 
     libs is a shell script that prints the system library search path. The script will be installed in the same directory as lf.
 
-* To list all locations of libcm.so in the system library search path:
+* lfmp (multi-path) is a shell script that executes lf on each path specified in
+  a colon separated string of paths. 
+
+To list all locations of libcm.so in the system library search path:
 
 ```bash
 lfmp $(libs) '\/libcm\.so'

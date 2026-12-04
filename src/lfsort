@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+
+awk '{ clean=$0; gsub(/\x1b\[[0-9;]*[a-zA-Z]/, "", clean); print clean "\t" $0 
+}' | sort --parallel=5 -t $'\t' -k1,1 | cut -f2-

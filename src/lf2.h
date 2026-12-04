@@ -9,6 +9,7 @@ extern "C" {
 #define LF_VERSION "v0.3.3"
 
 #include <argp.h>
+#include <fnmatch.h>
 #include <pthread.h>
 #include <regex.h>
 #include <stdatomic.h>
@@ -290,8 +291,31 @@ typedef enum {
 // QUEUE STRUCTURES
 // ---------------------------------------------------------------
 #define NO_PARENT UINT32_MAX
+/**
+ * @brief QueueNode structure for representing a directory node in the queue.
+ *
+ * This structure is used to represent a directory node in the queue. It contains
+ * information about the directory, including its parent index, depth, device ID,
+ * inode number, name, and other relevant details. The structure is aligned to 64 bytes
+ * for efficient memory access.
+ */
 typedef struct {
-    alignas(64) _Atomic uint32_t next_free;            //   8
+    /**
+     * @brief The next free index in the queue.
+     *
+     * This atomic variable represents the next free index in the queue. It is used
+     * to manage the allocation of directory nodes in a thread-safe manner. The
+     * variable is aligned to 64 bytes for efficient memory access.
+     */
+    alignas(64) _Atomic uint32_t next_free; //   8
+    /**
+     * @brief The number of remaining child directories.
+     *
+     * This atomic variable represents the number of remaining child directories
+     * for the current directory node. It is used to track the progress of directory
+     * traversal and processing. The variable is aligned to 64 bytes for efficient
+     * memory access.
+     */
     alignas(64) _Atomic uint32_t child_dirs_remaining; //   8
     uint32_t parent_idx;                               //   4
     uint32_t depth;                                    //   4
@@ -300,14 +324,43 @@ typedef struct {
     char name[NAME_MAX + 1];                           // 256
     uint16_t name_len;                                 //   2
 } QueueNode;                                           // 384 bytes total
+/**
+ * @brief RingSlot structure for representing a slot in the ring buffer.
+ *
+ * This structure is used to represent a slot in the ring buffer. It contains
+ * information about the sequence number and the index of the node in the queue.
+ * The structure is aligned to 64 bytes for efficient memory access.
+ */
 typedef struct {
+    /**
+     * @brief The sequence number for the ring slot.
+     *
+     * This atomic variable represents the sequence number for the ring slot. It is
+     * used to manage the order of operations in the ring buffer and ensure proper
+     * synchronization between threads. The variable is aligned to 64 bytes for
+     * efficient memory access.
+     */
     alignas(64) _Atomic uint32_t sequence;
+    /**
+     * @brief The index of the node in the queue.
+     *
+     * This variable represents the index of the node in the queue associated with
+     * this ring slot. It is used to access the corresponding directory node in the
+     * queue. The variable is aligned to 64 bytes for efficient memory access.
+     */
     uint32_t node_idx;
 } RingSlot;
 
 // ---------------------------------------------------------------
 // OUTPUT BUFFER
 // ---------------------------------------------------------------
+/**
+ * @brief OutputBuffer structure for managing output data.
+ *
+ * This structure is used to manage output data. It contains a length field
+ * indicating the current length of the data and a character array to hold
+ * the output data. The size of the character array is defined by OUTPUT_BUF_SIZE.
+ */
 typedef struct {
     size_t len;
     char data[OUTPUT_BUF_SIZE];
@@ -316,13 +369,36 @@ typedef struct {
 // ---------------------------------------------------------------
 // THREAD LOCAL
 // ---------------------------------------------------------------
+/**
+ * @brief ThreadLocal structure for managing thread-local data.
+ *
+ * This structure is used to manage thread-local data. It contains various fields
+ * related to the thread's state, including pointers to the stage arena, stage queue,
+ * path data, output buffer, and other relevant information. The structure also
+ * includes fields for tracking the thread's ID, depth, device ID, inode number,
+ * and other details. Additionally, it contains a LogCtx structure for logging purposes.
+ */
 typedef struct {
     void *stage_arena;
-    QueueNode *stage;
+    /**
+     * @brief Pointer to the current stage node in the queue.
+     *
+     * This pointer points to the current stage node in the queue. It is used to
+     * manage the processing of directory nodes in a thread-local manner. The
+     * pointer is aligned to 64 bytes for efficient memory access.
+     */
+    alignas(64) QueueNode *stage;
     char *path_data;
     size_t stage_arena_size;
     size_t stage_queue_size;
     size_t stage_name_size;
+    /**
+     * @brief Pointer to the output buffer for managing output data.
+     *
+     * This pointer points to the output buffer used for managing output data.
+     * It is used to store and manage the output generated by the thread. The
+     * pointer is aligned to 64 bytes for efficient memory access.
+     */
     OutputBuffer *output_buffer;
     uint32_t parent_idx;           //   4
     uint32_t name_len;             //   4
@@ -334,11 +410,13 @@ typedef struct {
     uint32_t queue_idx;
     uint32_t stage_idx;
     uint32_t thread_id;
-    uint32_t parent_path_len;
-    uint32_t d_name_len;
     char *d_name;
+    uint32_t d_name_len;
+    char parent_path[MAX_PATH_LEN];
+    uint32_t parent_path_len;
     char *path;
     uint32_t path_len;
+    bool use_color;
     struct stat *cached_sb;
     bool stat_cached;
     unsigned char effective_type;
@@ -349,6 +427,28 @@ typedef struct {
 // ---------------------------------------------------------------
 // GLOBAL LF CONTEXT
 // ---------------------------------------------------------------
+/**
+ * @brief GlobalContext structure for managing global state.
+ *
+ * This structure is used to manage the global state of the application. It contains
+ * various fields related to the application's configuration, including pointers to
+ * the arena, path data, queue, and other relevant information. The structure also
+ * includes fields for tracking the number of active tasks, thread IDs, enqueue and
+ * dequeue positions, and other details. Additionally, it contains fields for logging,
+ * error handling, and timestamp management.
+ */
+typedef struct {
+    char *pattern;
+    char *code;
+} ColorRule;
+
+typedef struct {
+    const char *rs, *fi, *di, *ln, *or_code, *pi, *so, *bd, *cd, *ex, *su, *sg, *tw, *ow, *st;
+    ColorRule *globs;
+    size_t glob_count;
+    char *raw_buf;
+} DirColors;
+
 typedef struct {
     void *arena;
     alignas(64) char *path_data;
@@ -359,15 +459,30 @@ typedef struct {
     alignas(64) _Atomic uint32_t thread_id;
     alignas(64) _Atomic uint32_t enqueue_pos;
     alignas(64) _Atomic uint32_t dequeue_pos;
+    /**
+     * @brief Ring buffer for managing queue slots.
+     *
+     * This array represents a ring buffer used for managing queue slots. Each slot
+     * contains information about the sequence number and the index of the node in
+     * the queue. The size of the array is defined by QUEUE_NODES, and it is aligned
+     * to 64 bytes for efficient memory access.
+     */
     alignas(64) RingSlot ring[QUEUE_NODES];
     alignas(64) _Atomic uint64_t free_head;
+    /**
+     * @brief Pointer to the queue of directory nodes.
+     *
+     * This pointer points to the queue of directory nodes. Each node in the queue
+     * represents a directory and contains information about its parent index, depth,
+     * device ID, inode number, name, and other relevant details. The queue is aligned
+     * to 64 bytes for efficient memory access.
+     */
     alignas(64) QueueNode *queue;
     alignas(64) _Atomic uint32_t work_epoch;
     alignas(64) _Atomic uint32_t waiting_workers;
     size_t arena_bytes;
     size_t queue_bytes;
     size_t path_bytes;
-    // pthread_mutex_t output_mutex;
     _Atomic size_t file_count;
     _Atomic size_t error_count;
     _Atomic size_t log_error_count;
@@ -379,6 +494,8 @@ typedef struct {
     off_t file_size_min;
     int err_fd;
     int log_fd;
+    int rmet_fd;
+    char *rmet_file_spec;
     char log_file_spec[MAX_PATH_LEN];
     long flags;
     long start_nsec;
@@ -389,7 +506,8 @@ typedef struct {
     time_t before;
     uint32_t max_depth;
     int reg_flags;
-    char *base_path;
+    char base_path[MAX_PATH_LEN];
+    DirColors dc;
     char *re;
     char *ere;
     char *sbuffer;
@@ -400,6 +518,8 @@ typedef struct {
     unsigned char suppress_types;
     char log_record[MAX_LOG_RECORD_LEN];
     bool f_logging;
+    bool use_color;
+    char colors;
     bool unlink;
     bool xdev;
     bool depth_first;
@@ -482,6 +602,7 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl);
 int print_file(GlobalContext *__G, ThreadLocal *__tl);
 void flush_output_buffer(GlobalContext *, ThreadLocal *__tl);
 bool append_output_buffer(GlobalContext *__G, ThreadLocal *__tl, const char *path, size_t path_len, bool append_slash);
+bool append_output_buffer_with_color(GlobalContext *__G, ThreadLocal *__tl, const char *path, size_t path_len);
 void finalize_dir_node(GlobalContext *__G, size_t node_offset);
 bool global_arena_create(GlobalContext *__G);
 void global_arena_destroy(GlobalContext *__G);
@@ -510,6 +631,8 @@ bool is_directory(const char *path);
 bool is_valid_regex(const char *pattern);
 void build_path(ThreadLocal *__tl, char *file_name);
 void flush_stage_buffer(GlobalContext *__G, ThreadLocal *__tl);
+static void parse_ls_colors(DirColors *dc);
+static const char *lookup_color(const DirColors *dc, const char *path, const char *name);
 
 // ---------------------------------------------------------------
 // LOGGING
@@ -519,10 +642,38 @@ void log_close(LogCtx *log_ctx);
 ATTR_FORMAT(printf, 7, 8)
 void log_write(const ll_e level, GlobalContext *__G, LogCtx *log_ctx, const char *file,
                const char *func, const int line, const char *fmt, ...);
+/**
+ * @brief Macro for logging messages with a specified log level.
+ *
+ * This macro simplifies the process of logging messages by automatically
+ * providing the file name, function name, and line number where the log
+ * statement is invoked. It calls the `log_write` function with the specified
+ * log level and format string, along with any additional arguments.
+ *
+ * @param level The log level (e.g., LOG_LEVEL_INFO, LOG_LEVEL_ERROR).
+ * @param fmt The format string for the log message.
+ * @param ... Additional arguments to be formatted into the log message.
+ */
 #define lf_log(level, fmt, ...)                                      \
     {                                                                \
         log_write(level, __G, log_ctx, __FILE__, __func__, __LINE__, \
                   fmt, ##__VA_ARGS__);                               \
+    }
+void rmet_write(GlobalContext *__G, char *obj_name, void *obj_addr, size_t obj_size);
+/**
+ * @brief Macro for logging memory usage statistics.
+ *
+ * This macro simplifies the process of logging memory usage statistics by
+ * calling the `rmet_write` function with the specified object name, address,
+ * and size. It is used to log information about memory usage in the application.
+ *
+ * @param obj_name The name of the object being logged.
+ * @param obj_addr The address of the object being logged.
+ * @param obj_size The size of the object being logged.
+ */
+#define rmet_log(obj_name, obj_addr, obj_size)         \
+    {                                                  \
+        rmet_write(__G, obj_name, obj_addr, obj_size); \
     }
 
 #ifdef __cplusplus

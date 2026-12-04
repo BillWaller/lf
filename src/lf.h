@@ -9,6 +9,7 @@ extern "C" {
 #define LF_VERSION "v0.3.3"
 
 #include <argp.h>
+#include <fnmatch.h>
 #include <pthread.h>
 #include <regex.h>
 #include <stdatomic.h>
@@ -409,11 +410,13 @@ typedef struct {
     uint32_t queue_idx;
     uint32_t stage_idx;
     uint32_t thread_id;
-    uint32_t parent_path_len;
-    uint32_t d_name_len;
     char *d_name;
+    uint32_t d_name_len;
+    char parent_path[MAX_PATH_LEN];
+    uint32_t parent_path_len;
     char *path;
     uint32_t path_len;
+    bool use_color;
     struct stat *cached_sb;
     bool stat_cached;
     unsigned char effective_type;
@@ -434,6 +437,18 @@ typedef struct {
  * dequeue positions, and other details. Additionally, it contains fields for logging,
  * error handling, and timestamp management.
  */
+typedef struct {
+    char *pattern;
+    char *code;
+} ColorRule;
+
+typedef struct {
+    const char *rs, *fi, *di, *ln, *or_code, *pi, *so, *bd, *cd, *ex, *su, *sg, *tw, *ow, *st;
+    ColorRule *globs;
+    size_t glob_count;
+    char *raw_buf;
+} DirColors;
+
 typedef struct {
     void *arena;
     alignas(64) char *path_data;
@@ -492,6 +507,7 @@ typedef struct {
     uint32_t max_depth;
     int reg_flags;
     char base_path[MAX_PATH_LEN];
+    DirColors dc;
     char *re;
     char *ere;
     char *sbuffer;
@@ -502,6 +518,8 @@ typedef struct {
     unsigned char suppress_types;
     char log_record[MAX_LOG_RECORD_LEN];
     bool f_logging;
+    bool use_color;
+    char colors;
     bool unlink;
     bool xdev;
     bool depth_first;
@@ -584,6 +602,7 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl);
 int print_file(GlobalContext *__G, ThreadLocal *__tl);
 void flush_output_buffer(GlobalContext *, ThreadLocal *__tl);
 bool append_output_buffer(GlobalContext *__G, ThreadLocal *__tl, const char *path, size_t path_len, bool append_slash);
+bool append_output_buffer_with_color(GlobalContext *__G, ThreadLocal *__tl, const char *path, size_t path_len);
 void finalize_dir_node(GlobalContext *__G, size_t node_offset);
 bool global_arena_create(GlobalContext *__G);
 void global_arena_destroy(GlobalContext *__G);
@@ -612,6 +631,8 @@ bool is_directory(const char *path);
 bool is_valid_regex(const char *pattern);
 void build_path(ThreadLocal *__tl, char *file_name);
 void flush_stage_buffer(GlobalContext *__G, ThreadLocal *__tl);
+static void parse_ls_colors(DirColors *dc);
+static const char *lookup_color(const DirColors *dc, const char *path, const char *name);
 
 // ---------------------------------------------------------------
 // LOGGING

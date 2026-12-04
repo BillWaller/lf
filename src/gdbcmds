@@ -1,2 +1,4 @@
-b finder
+b 1870
+b 202
+b lf2.c:main
 run

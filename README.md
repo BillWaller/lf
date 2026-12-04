@@ -18,9 +18,31 @@ lf is easily ten times faster than find, and, three times as fast as fd, and it 
 
 ![lf help Screenshot](graphics/lf.help.png)
 
+## Example of lf Usage
+
+A simple lf command on a small subdirectory.
+
+-CA Colorize Always (including when STDOUT is redirected)
+-S  Sort alphabetically
+
+```bash
+    lf -CA -S work
+```
+
+![lf Screenshot](graphics/lf_dircolors.png)
+
 ## What Does lf Stand For?
 
-Some have suggested that lf stands for "lightweight finder", or "lightning fast file finder", while others have suggested that the name is derived from the "lock-free" structures that compose its memory model. The name is not an acronym, but rather a play on words. It is pronounced "el-eff", and it is a nod to the fact that lf is a file finder that is fast, efficient, and easy to use.
+Some have suggested that lf stands for "lightweight finder", "lightning fast file finder", or "list files", while others have suggested that the name is derived from the "lock-free" structures that compose its memory model. The name is not an acronym, but rather a play on words. It is pronounced "el-eff", and it is a nod to the fact that lf is a file finder that is fast, efficient, and easy to use.
+
+## Implementation
+
+* Vyukov lock free multi-producer, multi-consumer ring buffer
+* Spin lock thread synchronization
+* Adaptive backoff to mitigate high thread contention
+* Treiber stack free node allocator
+* Staging and bulk enqueueing to reduce CAS operations 
+* Arena memory allocation
 
 ## File Finder Comparative Benchmark
 
