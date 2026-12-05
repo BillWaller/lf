@@ -461,7 +461,7 @@ int main(int argc, char **argv) {
     mm.stack_base = (uintptr_t)&stack_base;
     // GlobalContext __g;
     // GlobalContext *__G = &__g;
-    GlobalContext *__G = (GlobalContext *)malloc(sizeof(GlobalContext));
+    GlobalContext *__G = (GlobalContext *)calloc(1, sizeof(GlobalContext));
     __G->count = 0;
     termination_status = TS_ERROR;
     __G->error_count = 0;
@@ -469,11 +469,13 @@ int main(int argc, char **argv) {
     __G->file_level_mask = 0;
     __G->f_logging = false;
     __G->log_fd = -1;
+    __G->base_path[0] = '\0';
     __G->rmet_fd = -1;
     __G->rmet_file_spec = "/tmp/lf_rmet.log";
     __G->log_error_count = false;
     __G->nthreads = 0;
     __G->ignore_case = false;
+    __G->include_types = 0xff;
     __G->sort = false;
     __G->sort_reverse = false;
     __G->timestamp_style = CODER;
@@ -491,6 +493,7 @@ int main(int argc, char **argv) {
     __G->ere = NULL;
     __G->use_color = false;
     __G->only_errors = false;
+    __G->ignore_case = false;
 #ifdef DEBUG_STRUCT
     rmet_log("__G",
              &__g,
@@ -760,8 +763,6 @@ bool init_lf(GlobalContext *__G, int argc, char **argv) {
         .record[0] = '\0',
     };
     LogCtx *log_ctx = &x_log_ctx;
-    if (!__G->include_types)
-        __G->include_types = 0xff;
     if (__G->include_types)
         __G->suppress_types = __G->include_types ^ 0xff;
     __G->include_hidden = !(__G->flags & LF_HIDE);
@@ -801,8 +802,10 @@ bool init_lf(GlobalContext *__G, int argc, char **argv) {
         __G->use_color = false;
     else
         __G->use_color = isatty(STDOUT_FILENO);
-    if (__G->use_color == true)
+    if (__G->use_color == true) {
         parse_ls_colors(&__G->dc);
+        __G->dir_code = __G->dc.di;
+    }
     int rc = 0;
     struct stat sb;
     rc = stat(__G->base_path, &sb);
@@ -1015,105 +1018,116 @@ void flush_output_buffer(GlobalContext *__G, ThreadLocal *__tl) {
     write_all_stdout(__tl->output_buffer->data, __tl->output_buffer->len);
     __tl->output_buffer->len = 0;
 }
-/**
- * @brief Append a path to the thread-local output buffer.
- *
- * This function appends a given path to the thread-local output buffer. If the
- * buffer is full, it flushes the buffer to stdout before appending. It also
- * handles optional appending of a slash and a newline character.
- *
- * @param __G Pointer to the global context.
- * @param __tl Pointer to the thread-local context.
- * @param path The path string to append.
- * @param path_len The length of the path string.
- * @param append_slash Whether to append a slash after the path.
- * @return true if the path was successfully appended, false otherwise.
- */
-bool append_output_buffer_with_color(GlobalContext *__G, ThreadLocal *__tl, const char *path, size_t path_len) {
-    // char *output;
-    // char output_buffer[128];
-    char dir_path[MAX_PATH_LEN];
-    char dir_name[NAME_MAX];
-    size_t dir_path_len = __tl->parent_path_len;
-    size_t dir_name_len = 0;
-    // output = &__tl->output_buffer->data[__tl->output_buffer->len];
-    // Directory path first
+bool append_output_buffer_with_color(GlobalContext *__G, ThreadLocal *__tl,
+                                     const char *path, size_t path_len) {
+    // fprintf(stderr, "__tl->output_buffer=%p, path=%p\n", (void
+    // *)__tl->output_buffer, (void *)path);
+    if (__tl->output_buffer == nullptr) {
+        fprintf(stderr, "Error: output_buffer is null\n");
+        return false;
+    }
+    if (path == nullptr) {
+        fprintf(stderr, "Error: path is null\n");
+        return false;
+    }
+    // if (__builtin_expect(__tl->output_buffer == nullptr || path == nullptr,
+    // 0))
+    //     return false;
 
-    /*╭──────────────────────────────────────────────────────────────╮
-      │ PARENT DIRECTORY                                             │ ╰──────────────────────────────────────────────────────────────╯*/
-    if (dir_path_len > 1) {
-        memcpy(dir_path, __tl->parent_path,
-               dir_path_len);
-        dir_path[dir_path_len] = '\0';
-        if (dir_path_len > 2 && dir_path[0] == '.' && dir_path[1] == '/') {
-            memmove(dir_path, dir_path + 2, dir_path_len - 2);
-            dir_path_len -= 2;
-            dir_path[dir_path_len] = '\0';
+    bool append_slash = (__tl->effective_type == DT_DIR);
+
+    // Split already-stripped `path` into `dir_disp` and `name`
+    // e.g. "src/main.c" -> dir_disp="src" (len 3), name="main.c" (len 6)
+    // e.g. "main.c"     -> dir_disp="" (len 0),    name="main.c" (len 6)
+
+    size_t name_len = __tl->d_name_len;
+    const char *name = __tl->d_name;
+    size_t dir_disp_len = 0;
+    bool has_trailing_slash_in_dir = false;
+
+    if (path_len > name_len) {
+        dir_disp_len = path_len - name_len;
+        if (dir_disp_len > 1 && path[dir_disp_len - 1] == '/') {
+            dir_disp_len--; // exclude '/' so we print '/' inside or outside color cleanly
+            has_trailing_slash_in_dir = true;
+        } else if (dir_disp_len == 1 && path[0] == '/') {
+            // Root directory "/": dir_disp is "/" (len 1), no extra separator needed
+            has_trailing_slash_in_dir = false;
         }
-        size_t j = dir_path_len - 1;
-        while (j > 0 && dir_path[j] != '/')
-            j--;
-        size_t k = 0;
-        while (j < dir_path_len) {
-            dir_name[k++] = dir_path[j++];
-        }
-        const char *dir_code = lookup_color(&__G->dc, dir_path, dir_name);
-        // Highlight directory path
-        // output = &__tl->output_buffer->data[__tl->output_buffer->len];
-        // memset(output, 0, 128);
-        memcpy(__tl->output_buffer->data + __tl->output_buffer->len, "\033[", 2);
-        __tl->output_buffer->len += 2;
-        memcpy(__tl->output_buffer->data + __tl->output_buffer->len, dir_code, strlen(dir_code));
-        __tl->output_buffer->len += strlen(dir_code);
-        memcpy(__tl->output_buffer->data + __tl->output_buffer->len, "m", 1);
-        __tl->output_buffer->len += 1;
-        memcpy(__tl->output_buffer->data + __tl->output_buffer->len,
-               dir_path, dir_path_len);
-        __tl->output_buffer->len += dir_path_len;
-        memcpy(__tl->output_buffer->data + __tl->output_buffer->len, "/", 1);
-        __tl->output_buffer->len += 1;
-        memcpy(__tl->output_buffer->data + __tl->output_buffer->len, "\033[0m", 4);
-        __tl->output_buffer->len += 4;
     }
-    /*╭──────────────────────────────────────────────────────────────╮
-      │ FILE NAME PART                                               │
-      ╰──────────────────────────────────────────────────────────────╯*/
-    const char *code = lookup_color(&__G->dc, __tl->path, __tl->d_name);
-    if (code && *code && strcmp(code, "0") != 0 && strcmp(code, "00") != 0) {
-        // Highlight file name
-        memcpy(__tl->output_buffer->data + __tl->output_buffer->len, "\033[", 2);
-        __tl->output_buffer->len += 2;
-        memcpy(__tl->output_buffer->data + __tl->output_buffer->len, code, strlen(code));
-        __tl->output_buffer->len += strlen(code);
-        memcpy(__tl->output_buffer->data + __tl->output_buffer->len, "m", 1);
-        __tl->output_buffer->len += 1;
-        memcpy(__tl->output_buffer->data + __tl->output_buffer->len,
-               __tl->d_name, __tl->d_name_len);
-        __tl->output_buffer->len += __tl->d_name_len;
-        if (__tl->effective_type == DT_DIR) {
-            memcpy(__tl->output_buffer->data + __tl->output_buffer->len, "/", 1);
-            __tl->output_buffer->len += 1;
+
+    // Look up entry color via d_type + sb + fstatat(dir_fd)
+    const char *file_code = lookup_entry_color(&__G->dc, __tl, __tl->effective_type);
+    size_t file_code_len = file_code ? strlen(file_code) : 0;
+
+    // Exact byte count
+    size_t dir_code_len = __tl->dir_code_len;
+    size_t sep_slash = has_trailing_slash_in_dir ? 1 : 0;
+    size_t dir_seg_len = 0;
+    if (dir_disp_len > 0) {
+        dir_seg_len = (dir_code_len > 0)
+                          ? (2 + dir_code_len + 1 + dir_disp_len + sep_slash + 4)
+                          : (dir_disp_len + sep_slash);
+    }
+
+    size_t tail_slash = append_slash ? 1 : 0;
+    size_t file_seg_len = (file_code_len > 0)
+                              ? (2 + file_code_len + 1 + name_len + tail_slash + 4 + 1)
+                              : (name_len + tail_slash + 1);
+
+    size_t line_len = dir_seg_len + file_seg_len;
+
+    if (__builtin_expect(__tl->output_buffer->len + line_len > sizeof(__tl->output_buffer->data), 0))
+        flush_output_buffer(__G, __tl);
+
+    char *dst = __tl->output_buffer->data + __tl->output_buffer->len;
+
+    if (dir_disp_len > 0) {
+        if (dir_code_len > 0) {
+            memcpy(dst, "\033[", 2);
+            dst += 2;
+            memcpy(dst, __tl->dir_code, dir_code_len);
+            dst += dir_code_len;
+            *dst++ = 'm';
+            memcpy(dst, path, dir_disp_len);
+            dst += dir_disp_len;
+            if (sep_slash)
+                *dst++ = '/';
+            memcpy(dst, "\033[0m", 4);
+            dst += 4;
+        } else {
+            memcpy(dst, path, dir_disp_len);
+            dst += dir_disp_len;
+            if (sep_slash)
+                *dst++ = '/';
         }
-        memcpy(__tl->output_buffer->data + __tl->output_buffer->len, "\033[0m", 4);
-        __tl->output_buffer->len += 4;
-        memcpy(__tl->output_buffer->data + __tl->output_buffer->len, "\n", 1);
-        __tl->output_buffer->len += 1;
-        // memcpy(output_buffer, __tl->output_buffer->data, 128);
+    }
+
+    if (file_code_len > 0) {
+        memcpy(dst, "\033[", 2);
+        dst += 2;
+        memcpy(dst, file_code, file_code_len);
+        dst += file_code_len;
+        *dst++ = 'm';
+        memcpy(dst, name, name_len);
+        dst += name_len;
+        if (tail_slash)
+            *dst++ = '/';
+        memcpy(dst, "\033[0m\n", 5);
+        dst += 5;
     } else {
-        memcpy(__tl->output_buffer->data + __tl->output_buffer->len, __tl->d_name, __tl->d_name_len);
-        __tl->output_buffer->len += __tl->d_name_len;
-        if (__tl->effective_type == DT_DIR) {
-            memcpy(__tl->output_buffer->data + __tl->output_buffer->len, "/", 1);
-            __tl->output_buffer->len += 1;
-        }
-        memcpy(__tl->output_buffer->data + __tl->output_buffer->len, "\n", 1);
-        __tl->output_buffer->len += 1;
-        // memcpy(output_buffer, __tl->output_buffer->data, 128);
+        memcpy(dst, name, name_len);
+        dst += name_len;
+        if (tail_slash)
+            *dst++ = '/';
+        *dst++ = '\n';
     }
+
+    __tl->output_buffer->len += line_len;
     return true;
 }
 bool append_output_buffer(GlobalContext *__G, ThreadLocal *__tl, const char *path, size_t path_len, bool append_slash) {
-    if (__tl->output_buffer == nullptr || path == nullptr)
+    if (__builtin_expect(__tl->output_buffer == nullptr || path == nullptr, 0))
         return false;
 
     size_t line_len = path_len + (append_slash ? 1 : 0) + 1;
@@ -1126,7 +1140,7 @@ bool append_output_buffer(GlobalContext *__G, ThreadLocal *__tl, const char *pat
         return true;
     }
 
-    if (__tl->output_buffer->len + line_len > sizeof(__tl->output_buffer->data))
+    if (__builtin_expect(__tl->output_buffer->len + line_len > sizeof(__tl->output_buffer->data), 0))
         flush_output_buffer(__G, __tl);
 
     char *dst = __tl->output_buffer->data + __tl->output_buffer->len;
@@ -1410,18 +1424,25 @@ void *worker(void *arg) {
     void *stage_arena = mmap(NULL, __tl.stage_arena_size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
     __tl.stage_arena = stage_arena;
     __tl.stage = (QueueNode *)__tl.stage_arena;
-
     __tl.stage_idx = 0;
     __tl.thread_id = atomic_fetch_add_explicit(&__G->thread_id, 1, memory_order_relaxed);
+    __tl.sb_cached = false;
     char dir_buf[DIR_BUF_SIZE];
     __tl.dir_buf = dir_buf;
-    OutputBuffer output_buffer;
-    __tl.output_buffer = &output_buffer;
+    __tl.use_color = false;
+    if (__G->use_color == true) {
+        __tl.use_color = __G->use_color;
+        __tl.dir_code = __G->dir_code;
+        __tl.dir_code_len = strlen(__tl.dir_code);
+    }
+    // OutputBuffer output_buffer;
+    // __tl.output_buffer = &output_buffer;
+    OutputBuffer *output_buffer = (OutputBuffer *)malloc(sizeof(OutputBuffer));
+    __tl.output_buffer = output_buffer;
     __tl.output_buffer->len = 0;
     uint32_t q_pos = 0;
     char path[MAX_PATH_LEN];
     __tl.path = path;
-    __tl.use_color = __G->use_color;
     LogCtx log_ctx = {};
     __tl.log_ctx = log_ctx;
     log_ctx.thread_id = __tl.thread_id;
@@ -1472,9 +1493,10 @@ void *worker(void *arg) {
                    __G->queue[parent_idx].name_len);
             parent_idx = __G->queue[parent_idx].parent_idx;
         }
-#ifdef DEBUGZ
-        fprintf(stderr, "line: %d, %s, T%lu constructed path %s\n", __LINE__, __func__, __tl.thread_id, __tl.path);
-#endif
+        // #ifdef DEBUGZ
+        // fprintf(stderr, "line: %d, %s, T%lu constructed path %s\n", __LINE__,
+        // __func__, __tl.thread_id, __tl.path);
+        // #endif
         __tl.parent_path_len = cum_path_len;
         /*╭──────────────────────────────────────────────────────────────╮
           │ __tl->path_data RELATIVE PATH TO OPEN IN FINDER              │
@@ -1487,6 +1509,7 @@ void *worker(void *arg) {
         }
     }
     flush_output_buffer(__G, &__tl);
+    free(output_buffer);
     munmap(stage_arena, __tl.stage_arena_size);
     return NULL;
 }
@@ -1536,7 +1559,8 @@ static inline void release_directory_chain(GlobalContext *__G, uint32_t q_pos) {
  */
 void *finder(GlobalContext *__G, ThreadLocal *__tl) {
     long nread;
-    struct stat sb = {};
+    struct stat sb;
+    __tl->sb = &sb;
     struct linux_dirent64 *entry;
     dev_t actual_dev = 0, effective_dev = 0;
     ino_t actual_ino = 0, effective_ino = 0;
@@ -1552,12 +1576,12 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
         how.resolve |= RESOLVE_NO_SYMLINKS;
     if (__G->xdev)
         how.resolve |= RESOLVE_NO_XDEV;
-    int dir_fd = openat2(AT_FDCWD, __tl->path, &how, sizeof(struct open_how));
-    if (dir_fd == -1 && errno == 1) {
+    __tl->dir_fd = openat2(AT_FDCWD, __tl->path, &how, sizeof(struct open_how));
+    if (__tl->dir_fd == -1 && errno == 1) {
         how.flags &= ~(O_NOATIME);
-        dir_fd = openat2(AT_FDCWD, __tl->path, &how, sizeof(struct open_how));
+        __tl->dir_fd = openat2(AT_FDCWD, __tl->path, &how, sizeof(struct open_how));
     }
-    if (dir_fd == -1) {
+    if (__tl->dir_fd == -1) {
         if (__G->f_logging) {
             lf_log(ERROR, "OPEN_FAIL,%s,%s", __tl->path, strerror(errno));
         } else
@@ -1566,7 +1590,7 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
         return NULL;
     }
     while (1) {
-        nread = getdents64(dir_fd, __tl->dir_buf, DIR_BUF_SIZE);
+        nread = getdents64(__tl->dir_fd, __tl->dir_buf, DIR_BUF_SIZE);
         if (__builtin_expect(nread == -1, 0)) {
             atomic_fetch_add(&__G->error_count, 1);
             if (__G->f_logging)
@@ -1578,9 +1602,6 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
         for (uint32_t bpos = 0; bpos < (size_t)nread;) {
             entry = (struct linux_dirent64 *)(__tl->dir_buf + bpos);
             bpos += entry->d_reclen;
-#ifdef DEBUGT
-            fprintf(stderr, "line: %d, %s, T%lu entry d_name %s, d_type %d\n", __LINE__, __func__, __tl->thread_id, entry->d_name, entry->d_type);
-#endif
             actual_type = entry->d_type;
             __tl->d_name_len = strlen(entry->d_name);
             __tl->effective_type = actual_type;
@@ -1608,35 +1629,37 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
                 }
             }
             if (__builtin_expect(need_metadata, 0)) {
-                rc = fstatat(dir_fd, entry->d_name, &sb, AT_SYMLINK_NOFOLLOW);
+                rc = fstatat(__tl->dir_fd, entry->d_name,
+                             __tl->sb,
+                             AT_SYMLINK_NOFOLLOW);
                 if (rc == -1) {
                     atomic_fetch_add(&__G->error_count, 1);
                     if (__G->f_logging)
                         lf_log(ERROR, "LSTAT_FAIL,%s/%s,%s", __tl->path, entry->d_name,
                                strerror(errno));
                 } else {
-                    actual_ino = sb.st_ino;
-                    actual_dev = sb.st_dev;
-                    actual_type = (sb.st_mode & S_IFMT) >> 12;
+                    actual_ino = __tl->sb->st_ino;
+                    actual_dev = __tl->sb->st_dev;
+                    actual_type = (__tl->sb->st_mode & S_IFMT) >> 12;
                     effective_dev = actual_dev;
                     effective_ino = actual_ino;
                     __tl->effective_type = actual_type;
                 }
-                if (S_ISLNK(sb.st_mode)) {
+                if (S_ISLNK(__tl->sb->st_mode)) {
                     if (__G->follow_links) {
                         /*╭──────────────────────────────────────────────────────╮
                           │ GET LINK METADATA                                    │
                           ╰──────────────────────────────────────────────────────╯*/
-                        rc = fstatat(dir_fd, entry->d_name, &sb, 0);
+                        rc = fstatat(__tl->dir_fd, entry->d_name, __tl->sb, 0);
                         if (rc == -1) {
                             atomic_fetch_add(&__G->error_count, 1);
                             if (__G->f_logging)
                                 lf_log(ERROR, _("FSTATAT_FAIL,%s/%s,%s\n"), __tl->path, entry->d_name,
                                        strerror(errno));
                         } else {
-                            effective_ino = sb.st_ino;
-                            effective_dev = sb.st_dev;
-                            __tl->effective_type = (sb.st_mode & S_IFMT) >> 12;
+                            effective_ino = __tl->sb->st_ino;
+                            effective_dev = __tl->sb->st_dev;
+                            __tl->effective_type = (__tl->sb->st_mode & S_IFMT) >> 12;
                         }
                     } else {
                         __tl->effective_type = DT_REG;
@@ -1660,7 +1683,7 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
                     if (__builtin_expect(__G->f_logging, 0)) {
                         if ((__G->file_level_mask & ll_t[CYCLE].bits) ||
                             (__G->disp_level_mask & ll_t[CYCLE].bits)) {
-                            size_t len = readlinkat(dir_fd, entry->d_name, target_path,
+                            size_t len = readlinkat(__tl->dir_fd, entry->d_name, target_path,
                                                     sizeof(target_path) - 1);
                             if (len != (size_t)-1) {
                                 target_path[len] = '\0';
@@ -1699,7 +1722,7 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
                     flush_stage_buffer(__G, __tl);
                 __tl->d_name = entry->d_name;
 #ifdef DEBUGT
-                fprintf(stderr, "line: %d, %s, T%lu, path %s, d_name %s, tl->stage_idx %lu\n", __LINE__, __func__, __tl->thread_id, __tl->path, entry->d_name, __tl->stage_idx);
+                fprintf(stderr, "line: %d, %s, T%lu, path %s, d_name %s, __tl->stage_idx %lu\n", __LINE__, __func__, __tl->thread_id, __tl->path, entry->d_name, __tl->stage_idx);
 #endif
                 QueueNode *stage = &__tl->stage[__tl->stage_idx];
                 stage->parent_idx = __tl->queue_idx;
@@ -1736,14 +1759,15 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
                     if (__G->hidden_only)
                         continue;
                 }
-                if (__tl->path[0] != '\0' && !__G->only_errors) {
+                // if (__tl->path[0] != '\0' && !__G->only_errors) {
+                if (__builtin_expect(!__G->only_errors, 1)) {
                     build_path(__tl, entry->d_name);
                     print_file(__G, __tl);
                 }
             }
         }
     }
-    close(dir_fd);
+    close(__tl->dir_fd);
     flush_output_buffer(__G, __tl);
     if (__tl->stage_idx > 0)
         flush_stage_buffer(__G, __tl);
@@ -1815,17 +1839,17 @@ void build_path(ThreadLocal *__tl, char *file_name) {
  */
 int print_file(GlobalContext *__G, ThreadLocal *__tl) {
     while (1) {
-        if (__G->suppress_types & lf_type_mask[__tl->effective_type])
+        if (__builtin_expect(__G->suppress_types & lf_type_mask[__tl->effective_type], 0))
             break;
         // Exclude non-matching files
-        if (__G->flags & LF_REGEX) {
+        if (__builtin_expect(__G->flags & LF_REGEX, 0)) {
             int reti = regexec(&__G->compiled_re, __tl->path, 0, NULL, 0);
             if (reti == REG_NOMATCH)
                 break;
             termination_status |= TS_MATCH;
         }
         // Exclude matching files
-        if (__G->flags & LF_EXC_REGEX) {
+        if (__builtin_expect(__G->flags & LF_EXC_REGEX, 0)) {
             int reti = regexec(&__G->compiled_ere, __tl->path, 0, NULL, 0);
             if (reti == 0) {
                 termination_status |= TS_MATCH;
@@ -1834,70 +1858,69 @@ int print_file(GlobalContext *__G, ThreadLocal *__tl) {
         }
         //  Exclude files not owned by specified user
         if (__G->flags & LF_USER) {
-            if (!__tl->stat_cached && stat(__tl->path, __tl->cached_sb) == 0)
-                __tl->stat_cached = true;
-            if (!__tl->stat_cached || __tl->cached_sb->st_uid != __G->user_id)
+            if (!__tl->sb && stat(__tl->path, __tl->sb) == 0)
+                __tl->sb_cached = true;
+            if (!__tl->sb_cached || __tl->sb->st_uid != __G->user_id)
                 break;
         }
-        if (__G->include_perms) {
-            if (!__tl->stat_cached && stat(__tl->path, __tl->cached_sb) == 0)
-                __tl->stat_cached = true;
-            if (!__tl->stat_cached)
+        if (__builtin_expect(__G->include_perms, 0)) {
+            if (!__tl->sb_cached && stat(__tl->path, __tl->sb) == 0)
+                __tl->sb_cached = true;
+            if (!__tl->sb_cached)
                 break;
-            if ((__G->include_perms & LF_IRUSR) && !(__tl->cached_sb->st_mode & S_IRUSR))
+            if ((__G->include_perms & LF_IRUSR) && !(__tl->sb->st_mode & S_IRUSR))
                 break;
             else if ((__G->include_perms & LF_IWUSR) &&
-                     !(__tl->cached_sb->st_mode & S_IWUSR))
+                     !(__tl->sb->st_mode & S_IWUSR))
                 break;
             else if ((__G->include_perms & LF_IXUSR) &&
-                     !(__tl->cached_sb->st_mode & S_IXUSR))
+                     !(__tl->sb->st_mode & S_IXUSR))
                 break;
             else if ((__G->include_perms & LF_ISUID) &&
-                     !(__tl->cached_sb->st_mode & S_ISUID))
+                     !(__tl->sb->st_mode & S_ISUID))
                 break;
             else if ((__G->include_perms & LF_ISGID) &&
-                     !(__tl->cached_sb->st_mode & S_ISGID))
+                     !(__tl->sb->st_mode & S_ISGID))
                 break;
         }
-        if (__G->before) { // Last file modification
-            if (!__tl->stat_cached && stat(__tl->path, __tl->cached_sb) == 0)
-                __tl->stat_cached = true;
-            if (__tl->stat_cached && __tl->cached_sb->st_mtime > __G->before)
+        if (__builtin_expect(__G->before, 0)) { // Last file modification
+            if (!__tl->sb_cached && stat(__tl->path, __tl->sb) == 0)
+                __tl->sb_cached = true;
+            if (__tl->sb_cached && __tl->sb->st_mtime > __G->before)
                 break;
         }
-        if (__G->after) { // Last file modification
-            if (!__tl->stat_cached && stat(__tl->path, __tl->cached_sb) == 0)
-                __tl->stat_cached = true;
-            if (__tl->stat_cached && __tl->cached_sb->st_mtime < __G->after)
+        if (__builtin_expect(__G->after, 0)) { // Last file modification
+            if (!__tl->sb_cached && stat(__tl->path, __tl->sb) == 0)
+                __tl->sb_cached = true;
+            if (__tl->sb_cached && __tl->sb->st_mtime < __G->after)
                 break;
         }
-        if (__G->file_size_min) {
-            if (!__tl->stat_cached && stat(__tl->path, __tl->cached_sb) == 0)
-                __tl->stat_cached = true;
-            if (__tl->stat_cached && __tl->cached_sb->st_size < __G->file_size_min)
+        if (__builtin_expect(__G->file_size_min, 0)) {
+            if (!__tl->sb_cached && stat(__tl->path, __tl->sb) == 0)
+                __tl->sb_cached = true;
+            if (__tl->sb_cached && __tl->sb->st_size < __G->file_size_min)
                 break;
         }
-        if (__G->only_errors)
+        if (__builtin_expect(__G->only_errors, 0))
             break;
         atomic_fetch_add(&__G->file_count, 1);
         char *path = __tl->path;
         size_t path_len = __tl->path_len;
-        if (!__G->count_silently) {
-            if (path_len > 2 && path[0] == '.' && path[1] == '/') {
-                path += 2;
-                path_len -= 2;
-            }
-            if (path_len > 0) {
-                if (__tl->use_color) {
-                    // fprintf(stderr, "--->%s<--->%s<---\n", path,
-                    // __tl->d_name);
-                    append_output_buffer_with_color(__G, __tl, path, path_len);
-                } else
-                    append_output_buffer(__G, __tl, path, path_len,
-                                         __tl->effective_type == DT_DIR);
-            }
+        if (__builtin_expect(__G->count_silently, 0))
             break;
+        if (path_len > 2 && path[0] == '.' && path[1] == '/') {
+            path += 2;
+            path_len -= 2;
         }
+        // if (path_len > 0) {
+        if (__builtin_expect(__tl->use_color, 0)) {
+            // fprintf(stderr, "--->%s<--->%s<---\n", path, __tl->d_name);
+            append_output_buffer_with_color(__G, __tl, path, path_len);
+        } else
+            append_output_buffer(__G, __tl, path, path_len,
+                                 __tl->effective_type == DT_DIR);
+        // }
+        break;
     }
     return true;
 }
@@ -2459,14 +2482,25 @@ static void parse_ls_colors(DirColors *dc) {
         *eq = '\0';
         const char *key = tok;
         const char *val = eq + 1;
-
-        if (key[0] == '*') {
+        const char *ext_ptr = nullptr;
+        size_t ext_len = 0;
+        if (is_simple_ext_rule(key, &ext_ptr, &ext_len)) {
+            ext_map_insert(&dc->ext_map, ext_ptr, ext_len, val);
+        } else if (key[0] == '*' || key[0] == '.') {
             dc->globs = realloc(dc->globs, (dc->glob_count + 1) * sizeof(ColorRule));
             dc->globs[dc->glob_count++] = (ColorRule){.pattern = (char *)key, .code = (char *)val};
-        } else if (strcmp(key, "rs") == 0)
+        }
+        // if (key[0] == '*') {
+        //     dc->globs = realloc(dc->globs, (dc->glob_count + 1) *
+        //     sizeof(ColorRule));
+        //     dc->globs[dc->glob_count++] = (ColorRule){.pattern = (char *)key,
+        //     .code = (char *)val};
+        // }
+        else if (strcmp(key, "rs") == 0)
             dc->rs = val;
         else if (strcmp(key, "fi") == 0)
-            dc->fi = val;
+            dc->fi = nullptr;
+        // dc->fi = val;
         else if (strcmp(key, "di") == 0)
             dc->di = val;
         else if (strcmp(key, "ln") == 0)
@@ -2496,48 +2530,131 @@ static void parse_ls_colors(DirColors *dc) {
     }
 }
 
-static const char *lookup_color(const DirColors *dc, const char *path, const char *name) {
+static const char *lookup_entry_color(const DirColors *dc, ThreadLocal *__tl, unsigned char d_type) {
+    // 1. Reuse stat if finder() already fetched it for symlink/cycle checks
+    if (__tl->sb_cached)
+        return color_from_stat(dc, __tl->sb, __tl->dir_fd, __tl->d_name, __tl->d_name_len, true);
+
+    // 2. Zero-syscall fast paths from d_type
+    switch (d_type) {
+    case DT_FIFO:
+        return dc->pi;
+    case DT_SOCK:
+        return dc->so;
+    case DT_BLK:
+        return dc->bd;
+    case DT_CHR:
+        return dc->cd;
+    case DT_DIR:
+        if (!dc->tw && !dc->ow && !dc->st)
+            return dc->di;
+        break;
+    default:
+        break;
+    }
+    // 3. Relative fstatat using already-open dir_fd (avoids walking full path
+    // from '/')
     struct stat st;
-    if (lstat(path, &st) != 0)
+    if (fstatat(__tl->dir_fd, __tl->d_name, &st, AT_SYMLINK_NOFOLLOW) != 0)
         return dc->fi;
 
-    if (S_ISLNK(st.st_mode)) {
-        struct stat target_st;
-        if (stat(path, &target_st) != 0 && dc->or_code)
-            return dc->or_code;
+    return color_from_stat(dc, &st, __tl->dir_fd, __tl->d_name, __tl->d_name_len, true);
+}
+static const char *color_from_stat(const DirColors *dc, const struct stat *st, int dir_fd, const char *name, size_t name_len, bool check_broken_link) {
+    if (S_ISLNK(st->st_mode)) {
+        if (check_broken_link && dc->or_code && dir_fd >= 0 && name != nullptr) {
+            struct stat target_st;
+            if (fstatat(dir_fd, name, &target_st, 0) != 0)
+                return dc->or_code;
+        }
         return dc->ln;
     }
-    if (S_ISDIR(st.st_mode)) {
-        if ((st.st_mode & S_ISVTX) && (st.st_mode & S_IWOTH) && dc->tw)
+    if (S_ISDIR(st->st_mode)) {
+        if ((st->st_mode & S_ISVTX) && (st->st_mode & S_IWOTH) && dc->tw)
             return dc->tw;
-        if ((st.st_mode & S_IWOTH) && dc->ow)
+        if ((st->st_mode & S_IWOTH) && dc->ow)
             return dc->ow;
-        if ((st.st_mode & S_ISVTX) && dc->st)
+        if ((st->st_mode & S_ISVTX) && dc->st)
             return dc->st;
         return dc->di;
     }
-    if (S_ISFIFO(st.st_mode))
+    if (S_ISFIFO(st->st_mode))
         return dc->pi;
-    if (S_ISSOCK(st.st_mode))
+    if (S_ISSOCK(st->st_mode))
         return dc->so;
-    if (S_ISBLK(st.st_mode))
+    if (S_ISBLK(st->st_mode))
         return dc->bd;
-    if (S_ISCHR(st.st_mode))
+    if (S_ISCHR(st->st_mode))
         return dc->cd;
 
-    if (S_ISREG(st.st_mode)) {
-        if ((st.st_mode & S_ISUID) && dc->su)
+    if (S_ISREG(st->st_mode)) {
+        if ((st->st_mode & S_ISUID) && dc->su)
             return dc->su;
-        if ((st.st_mode & S_ISGID) && dc->sg)
+        if ((st->st_mode & S_ISGID) && dc->sg)
             return dc->sg;
-        if ((st.st_mode & (S_IXUSR | S_IXGRP | S_IXOTH)) && dc->ex)
+        if ((st->st_mode & (S_IXUSR | S_IXGRP | S_IXOTH)) && dc->ex)
             return dc->ex;
 
-        for (size_t i = 0; i < dc->glob_count; i++) {
-            if (fnmatch(dc->globs[i].pattern, name, 0) == 0) {
-                return dc->globs[i].code;
+        if (name != nullptr) {
+            // Check compound/special globs first (usually 0-3 items like *.tar.gz or *~)
+            for (size_t i = 0; i < dc->glob_count; i++) {
+                if (fnmatch(dc->globs[i].pattern, name, 0) == 0)
+                    return dc->globs[i].code;
+            }
+            // O(1) suffix lookup for all standard *.ext rules
+            const char *dot = nullptr;
+            for (size_t i = name_len; i > 1; i--) {
+                if (name[i - 1] == '.') {
+                    dot = name + (i - 1);
+                    break;
+                }
+            }
+            if (dot != nullptr) {
+                const char *code = ext_map_find(&dc->ext_map, dot, (name + name_len) - dot);
+                if (code != nullptr)
+                    return code;
             }
         }
+    }
+    //     if (S_ISREG(st->st_mode)) {
+    //         if ((st->st_mode & S_ISUID) && dc->su)
+    //             return dc->su;
+    //     if ((st->st_mode & S_ISGID) && dc->sg)
+    //            return dc->sg;
+    //        if ((st->st_mode & (S_IXUSR | S_IXGRP | S_IXOTH)) && dc->ex)
+    //            return dc->ex;
+    //
+    //        if (name != nullptr) {
+    //            for (size_t i = 0; i < dc->glob_count; i++) {
+    //                if (fnmatch(dc->globs[i].pattern, name, 0) == 0)
+    //                    return dc->globs[i].code;
+    //            }
+    //        }
+    //    }
+    return dc->fi;
+}
+
+static inline const char *lookup_ext_color(const DirColors *dc, const char *name, size_t name_len) {
+    // 1. Find last '.' in filename (ignoring leading dot for dotfiles like ".bashrc")
+    const char *dot = nullptr;
+    for (size_t i = name_len; i > 1; i--) {
+        if (name[i - 1] == '.') {
+            dot = name + (i - 1);
+            break;
+        }
+    }
+    if (dot != nullptr) {
+        size_t ext_len = (name + name_len) - dot; // includes '.', e.g. ".tar.gz" or ".gz"
+        // O(1) hash lookup for `dot` (e.g. ".gz")
+        const char *code = ext_map_find(&dc->ext_map, dot, ext_len);
+        if (code != nullptr)
+            return code;
+    }
+
+    // 2. Fallback only for non-simple globs (usually 0 to 5 rules)
+    for (size_t i = 0; i < dc->glob_count; i++) {
+        if (fnmatch(dc->globs[i].pattern, name, 0) == 0)
+            return dc->globs[i].code;
     }
     return dc->fi;
 }

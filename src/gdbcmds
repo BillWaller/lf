@@ -1,4 +1,3 @@
-b 1870
-b 202
-b lf2.c:main
+b worker
+b 798
 run
