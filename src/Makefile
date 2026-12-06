@@ -6,7 +6,7 @@
 # billxwaller@gmail.com
 # @date 2026-06-10
 #
-BUILD_TYPE=Release
+# BUILD_TYPE=Release
 BUILD_TYPE=Debug
 # Uncomment the following line to enable thread sanitizer
 # Only use for debugging as it will slow down the build and execution
@@ -138,7 +138,7 @@ valgrind: lf
 		--tool=memcheck \
 		--log-file=valgrind.out \
 		--leak-check=full \
-		--show-leak-kinds=definite \
+		--show-leak-kinds=all \
 		--show-reachable=no \
 		--num-callers=30 \
 		--leak-resolution=high \
@@ -146,7 +146,7 @@ valgrind: lf
 		--keep-debuginfo=yes \
 		--suppressions=valgrind.supp \
 		--gen-suppressions=all \
-		./lf -H
+		./lf -CA -H /home/bill
 
 install:
 	install -CDp	lf    -t $(INSTALL_BIN_DIR)

@@ -374,18 +374,29 @@ typedef struct {
 #define EXT_MAP_CAP 512 // Power of 2; ~120 standard LS_COLORS entries give <25% load factor
 
 typedef struct {
-    const char *ext; // Points into dc->raw_buf (e.g., ".tar", ".gz"), or nullptr if empty
-    size_t ext_len;
+    const char *ext;  // Points into dc->raw_buf (e.g., ".tar", ".gz"), or nullptr if empty
     const char *code; // Points into dc->raw_buf (e.g., "01;31")
+    uint32_t hash;
+    size_t ext_len;
+    union {
+        uint64_t inline_ext;
+        char inline_str[8];
+    };
 } ExtSlot;
 
 typedef struct {
     ExtSlot slots[EXT_MAP_CAP];
 } ExtColorMap;
 
+typedef enum { GLOB_EXACT,
+               GLOB_SUFFIX,
+               GLOB_FNMATCH } GlobKind;
+
 typedef struct {
-    char *pattern;
-    char *code;
+    const char *pattern; // for GLOB_SUFFIX, points past '*' (e.g. "~")
+    const char *code;
+    uint16_t len;
+    GlobKind kind;
 } ColorRule;
 
 typedef struct {
@@ -443,6 +454,8 @@ typedef struct {
     char *d_name;
     uint32_t d_name_len;
     char parent_path[MAX_PATH_LEN];
+    char tmp_name[NAME_MAX];
+    bool ext_uppercase;
     uint32_t parent_path_len;
     char *path;
     uint32_t path_len;
@@ -646,75 +659,13 @@ void flush_stage_buffer(GlobalContext *__G, ThreadLocal *__tl);
   ╰──────────────────────────────────────────────────────────────╯*/
 
 static const char *lookup_entry_color(const DirColors *dc, ThreadLocal *__tl, unsigned char d_type);
-static const char *color_from_stat(const DirColors *dc, const struct stat *st, int dir_fd, const char *name, size_t name_len, bool check_broken_link);
-static inline const char *lookup_ext_color(const DirColors *dc, const char *name, size_t name_len);
+static const char *color_from_stat(ThreadLocal *__tl, const DirColors *dc, bool check_broken_link);
+static inline const char *lookup_ext_color(ThreadLocal *__tl, const DirColors *dc, char *name, size_t name_len);
 static void parse_ls_colors(DirColors *dc);
-
-//  GlobalContextShared is read-write for threads
-
-static inline uint32_t fnv1a_hash(const char *s, size_t len) {
-    uint32_t h = 2166136261u;
-    for (size_t i = 0; i < len; i++) {
-        h ^= (unsigned char)s[i];
-        h *= 16777619u;
-    }
-    return h;
-}
-
-static void ext_map_insert(ExtColorMap *map, const char *ext, size_t ext_len, const char *code) {
-    if (!code || !*code || strcmp(code, "0") == 0 || strcmp(code, "00") == 0)
-        return;
-
-    uint32_t idx = fnv1a_hash(ext, ext_len) & (EXT_MAP_CAP - 1);
-    for (size_t i = 0; i < EXT_MAP_CAP; i++) {
-        ExtSlot *slot = &map->slots[(idx + i) & (EXT_MAP_CAP - 1)];
-        if (slot->ext == nullptr) {
-            slot->ext = ext;
-            slot->ext_len = ext_len;
-            slot->code = code;
-            return;
-        }
-        // Keep first match (matches GNU dircolors priority order)
-        if (slot->ext_len == ext_len && memcmp(slot->ext, ext, ext_len) == 0)
-            return;
-    }
-}
-
-static inline const char *ext_map_find(const ExtColorMap *map, const char *ext, size_t ext_len) {
-    uint32_t idx = fnv1a_hash(ext, ext_len) & (EXT_MAP_CAP - 1);
-    for (size_t i = 0; i < EXT_MAP_CAP; i++) {
-        const ExtSlot *slot = &map->slots[(idx + i) & (EXT_MAP_CAP - 1)];
-        if (slot->ext == nullptr)
-            return nullptr;
-        if (slot->ext_len == ext_len && memcmp(slot->ext, ext, ext_len) == 0)
-            return slot->code;
-    }
-    return nullptr;
-}
-
-static inline bool is_simple_ext_rule(const char *key, const char **out_ext, size_t *out_len) {
-    const char *p = nullptr;
-    if (key[0] == '*' && key[1] == '.')
-        p = key + 1; // points to ".ext"
-    else if (key[0] == '.')
-        p = key; // points to ".ext"
-    else
-        return false;
-
-    size_t len = strlen(p);
-    if (len < 2)
-        return false;
-
-    // Reject wildcards or compound extensions (e.g., ".tar.gz" stays in globs so it wins over ".gz")
-    for (size_t i = 1; i < len; i++) {
-        if (p[i] == '*' || p[i] == '?' || p[i] == '[' || p[i] == '.')
-            return false;
-    }
-
-    *out_ext = p;
-    *out_len = len;
-    return true;
-}
+static inline uint32_t fnv1a_hash(const char *s, size_t len);
+static void ext_map_insert(ExtColorMap *map, const char *ext, size_t ext_len, const char *code);
+static inline const char *ext_map_find(const ExtColorMap *map, char *ext, size_t ext_len);
+static inline bool is_simple_ext_rule(const char *key, const char **out_ext, size_t *out_len);
 
 /*╭──────────────────────────────────────────────────────────────╮
   │ LOGGING                                                      │

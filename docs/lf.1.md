@@ -42,6 +42,15 @@ providing a variety of options for customizing the search criteria.
 
     Date Time: should be specified in the ISO 8601 standard format. Note that the "T" is a separator between the date and time. If the time is not specified, it defaults to 00:00:00.
 
+-C  --colors
+
+    Use -C to enable colorized output. By default, lf does not use colorized output.
+
+    A always use colorized output.
+    N never use colorized output
+    T use colorized output only when output is to a terminal (default)
+
+
 -d, --max_depth=Depth into directory tree
 
     The default maximum depth is 0, which means no limit. A depth of 1 means only the specified directory, 2 means the specified directory and its immediate subdirectories, and so on.

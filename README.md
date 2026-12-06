@@ -1,4 +1,4 @@
-![lf A New Lightning Fast File Finder](graphics/lf_banner.png)
+![lf A New Lightning Fast File Finder](screenshots/lf_banner.png)
 
 # lf
 
@@ -16,20 +16,8 @@ lf is a high performance file finder that can be used to generate file lists for
 
 lf is easily ten times faster than find, and, three times as fast as fd, and it handles huge directories with ease. lf can be used to find files based on extended regular expressions, name, type, date, size, and other attributes, making it a powerful tool for file discovery and filtering. lf emits error messages, including cyclic links to the standard error device so you won't be wondering why your files are missing. As a single binary file, lf is easy to install and use.
 
-![lf help Screenshot](graphics/lf.help.png)
+![lf help Screenshot](screenshots/lf.help.png)
 
-## Example of lf Usage
-
-A simple lf command on a small subdirectory.
-
--CA Colorize Always (including when STDOUT is redirected)
--S  Sort alphabetically
-
-```bash
-    lf -CA -S work
-```
-
-![lf Screenshot](graphics/lf_dircolors.png)
 
 ## What Does lf Stand For?
 
@@ -37,12 +25,15 @@ Some have suggested that lf stands for "lightweight finder", "lightning fast fil
 
 ## Implementation
 
+Why is lf so fast? 
+
 * Vyukov lock free multi-producer, multi-consumer ring buffer
 * Spin lock thread synchronization
 * Adaptive backoff to mitigate high thread contention
 * Treiber stack free node allocator
 * Staging and bulk enqueueing to reduce CAS operations 
 * Arena memory allocation
+* Modern C23 language features
 
 ## File Finder Comparative Benchmark
 
@@ -55,52 +46,69 @@ Below is the actual output of timings for find, fd, and lf on a directory with
 * fd                   version 10.5.0
 * lf                   version 0.3.3
 
-Summary:
+
+------------------------------------------------
+### find /home/bill
+
+0.34user 0.40system 0:00.74elapsed 99%CPU (0avgtext+0avgdata 35260maxresident)k
+0inputs+0outputs (0major+11971minor)pagefaults 0swaps
+found 451902 files
+
+------------------------------------------------
+### fd . -H -I /home/bill
+
+0.78user 0.56system 0:00.19elapsed 702%CPU (0avgtext+0avgdata 59036maxresident)k
+0inputs+0outputs (0major+14035minor)pagefaults 0swaps
+expected 451901 files, found 451901 files
+
+------------------------------------------------
+### ./lf -H -T 14 /home/bill
+
+0.21user 0.52system 0:00.06elapsed 1135%CPU (0avgtext+0avgdata 62720maxresident)k
+0inputs+0outputs (0major+1097minor)pagefaults 0swaps
+expected 451901 files, found 451901 files
+
+---
+### Summary:
+
 
 | Command               | Milliseconds | CPU% | Memory | Faults | Files   |
 | --------------------- | ------------ | ---- | ------ | ------ | ------- |
-| find /home/bill       | 750          | 99   | 35,228 | 12,004 | 465,413 |
-| fd . -H -I /home/bill | 240          | 586  | 51,336 | 13,531 | 465,412 |
-| lf -H /home/bill      | 70           | 1069 | 19,008 | 872    | 465,412 |
+| find /home/bill       | 740          | 99   | 35,260 | 11,971 | 451,902 |
+| fd . -H -I /home/bill | 190          | 702  | 59,036 | 14,035 | 451,901 |
+| lf -H /home/bill      | 60           | 1135 | 62,720 | 1,097  | 541,901 |
 
 
-NOTE: find counts the root directory as a file, while fd and lf do not. This
+
+| Binary | Size in Bytes | Notes                    |
+| ------ | ------------- | ------------------------ |
+| find   | 221,480       | stripped |
+| fd     | 3,644,336     | stripped                 |
+| lf     | 59,056        | stripped                 |
+
+
+#### Executable Size - find vs lf
+
+The find executable is more than three times the size of lf. That is not
+surprising, given the incredibly generous feature set of find and the era in
+which it was written.
+
+fd is more than 60 times the size of lf. That is a significant difference in size, ~and it is a testament to the efficiency of the lf implementation~ [sic]. [snicker] I had to strike that because someone might not realize it was tongue-in-cheek. While the code in lf is clean and well organized, no amount of disparity in design efficiency could account for such a staggering difference in executable size.
+
+So, why is the fd executable so much larger? fd is written in Rust, while lf was written in C. When asked about this, Linus Torvalds said that the Rust compiler is not as efficient as the C compiler. The Rust compiler generates a lot of code that is not needed, and it does not optimize the code as well as the C compiler. The result is a much larger executable.
+
+Don't get me wrong. I like Rust a lot. I have been using it for a while, and I think it is a great language. But, I have to agree with Linus. The Rust compiler is not as efficient as the C compiler, and that is reflected in the size of the executables.
+
+I almost decided to write C-Menu in Rust, but I was astonished at the size of
+the executables. For utility programs, nothing comes close to C and C++ for performance and efficiency, and C is superior for system engineering.
+
+### Notes
+
+NOTE 1: find counts the root directory as a file, while fd and lf do not. This
 accounts for the one-file difference in the file counts. This is not necessarily
 an error. Just subtract 1 from the find count to get an accurate result.
 
-### Baseline find (GNU findutils) version 4.11.0
-
-```
-find /home/bill
-0.33user 0.41system 0:00.75elapsed 99%CPU (0avgtext+0avgdata 35228maxresident)k
-0inputs+0outputs (0major+12004minor)pagefaults 0swaps
-found 465413 files
-```
-
----
-
-### Baseline fd version 10.5.0
-
-```
-fd . -H -I /home/bill
-0.85user 0.59system 0:00.24elapsed 597%CPU (0avgtext+0avgdata 51336maxresident)k
-0inputs+0outputs (0major+13531minor)pagefaults 0swaps
-expected 465412 files, found 465412 files
-```
-
----
-### Baseline lf version 0.3.3
-
-```
-./lf -H /home/bill
-0.21user 0.62system 0:00.07elapsed 1069%CPU (0avgtext+0avgdata 19008maxresident)k
-0inputs+0outputs (0major+872minor)pagefaults 0swaps
-expected 465412 files, found 465412 files
-```
-
----
-
-By default, fd ignores errors, while find and lf report errors to stderr so that they do not get mixed in with normal output on stdout. A permission denied error, for example,  means that the user running the command does not have permission to access the directory. This is helpful information for the user, as it indicates that there may be files in that directory that are not being counted.
+NOTE 2: By default, fd ignores errors, while find and lf report errors to stderr so that they do not get mixed in with normal output on stdout. A permission denied error, for example,  means that the user running the command does not have permission to access the directory. This is helpful information for the user, as it indicates that there may be files in that directory that are not being counted.
 
 
 ## Building lf
@@ -140,6 +148,73 @@ sudo cmake --install build
 
 ---
 
+## Augmentation
+
+For shell scripting, it is strongly recommended that you augment lf with xargs, an application that builds and executes command lines from standard input. See:
+
+```bash
+man xargs.
+```
+
+Usage:
+
+```bash
+lf [option ...] [path] | xargs [option ...] [command] [initial-argument ...]
+```
+
+## lf Examples:
+
+[lf manual page](docs/lf.1.md)
+
+### Short format sorted
+
+A simple lf command on a small subdirectory.
+
+-CA Colorize Always (including when STDOUT is redirected)
+-S  Sort alphabetically
+
+```bash
+    lf -CA -S work
+```
+
+![lf Screenshot](screenshots/lf_dircolors.png)
+
+### Long format sorted
+
+![lf long form](screenshots/lf_dircolors2.png)
+
+### lf as Pick input
+
+For a tui interface, augment lf with C-Menu or C-Menu pick, which allows you to select individual or multiple files from the output of lf. See:
+
+```bash
+man pick
+```
+
+* If you have C-Menu installed, you can use pick to select files from the output of lf.
+
+This pick command displays lf output in pick window, and a preview of each file is displayed in a separate window as you move the selector bar. When you find the file you want, press the space bar to open in your editor. This makes going through the Rustlings exercises a breeze. The following command displays all Rust source files in the exercises directory, and opens the selected file in nvim.
+
+```bash
+!pick -S "lf rustlings -L \".*exercises.*\.rs$\" -d4 -S -T9" -v -n 1 -T "Rustlings Source - Edit" -c "nvim %%"
+```
+
+#### lf and Pick with Rustlings Exercises
+
+![lf Rustlings Exercises](screenshots/rustlings-a2.png)
+
+
+#### lf and Pick with Gimp
+
+In the C-Menu description file, main.m, the following line displays lf output in
+a pick window previews each file in a separate window as you move the selector bar. To edit the file highlighted by the selector bar, press the space bar.
+
+```bash
+!pick -S "lf -S photos -d3" -v -n 1 -T "Mixed Files" -c "gimp %%"
+```
+
+![lf with pick](screenshots/View_Photos.png)
+
 ## For Advanced Developers of lf
 
 - To build a Debug variant, toggle the build flag: 
@@ -150,19 +225,13 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 ---
 
-## lf Quality Assurance
+## lf Memory and Thread Safety
 
 If you want to contribute code to lf, you must certify that your patches have been applied to the appropriate lf branch, and that you have successfully tested the merged code with -fsanitize=thread and -fsanitize=address. This is to ensure that the code is free of memory leaks and race conditions.
-
-Helgrind is notorious for producing false positives, and it gets worse as complexity rises. If you get a Helgrind error, it is not necessarily a bug in your code. It may be a false positive, or it may be a bug in the Helgrind tool itself. Therefore, you should not assume that a Helgrind error is a bug in your code. You should investigate the error and determine whether it is a real bug or a false positive.
 
 ## -fsanitize=thread and -fsanitize=address
 
 The gold standard for determining if a C program has concurrency conflicts is to run the code after compilation with -fsanitize=thread and -fsanitize=address, as these tools are aware of compiler and runtime internals.
-
-If you get a Helgrind error, but no errors with -fsanitize=thread and -fsanitize=address, then it is likely a false positive. If you get errors with -fsanitize=thread and -fsanitize=address, then it is likely a real bug in your code.
-
-Distribution releases of lf are tested with -fsanitize=thread and -fsanitize=address with no errors found.
 
 * To run with -fsanitize=thread or -fsanitize=address, edit lf/src/build.sh, change the build type to "Debug" and uncomment the appropriate line.
 
@@ -181,49 +250,7 @@ then:
 
 If there are concurrency conflicts, you will see a report of the errors.
 
-### Helgrind output
-
-```
-==792531== Helgrind, a thread error detector
-==792531== Copyright (C) 2007-2026, and GNU GPL'd, by OpenWorks LLP et al.
-==792531== Using Valgrind-3.29.0.GIT and LibVEX; rerun with -h for copyright info
-==792531== Command: ./lf -H
-==792531== Parent PID: 792529
-==792531== 
-==792531== 
-==792531== Use --history-level=approx or =none to gain increased speed, at
-==792531== the cost of reduced accuracy of conflicting-access information
-==792531== ERROR SUMMARY: 0 errors from 0 contexts (suppressed: 135 from 10)
---792531-- 
---792531-- used_suppression:    135 Helgrind-glibc2X-005 /usr/libexec/valgrind/default.supp:1022
-==792531== 
-==792531== ERROR SUMMARY: 0 errors from 0 contexts (suppressed: 135 from 10)
-```
-
----
-
-### Valgrind output
-
-```
-==797634== Memcheck, a memory error detector
-==797634== Copyright (C) 2002-2026, and GNU GPL'd, by Julian Seward et al.
-==797634== Using Valgrind-3.29.0.GIT- and LibVEX; rerun with -h for copyright info
-==797634== Command: ./lf -H
-==797634== Parent PID: 797632
-==797634== ==797634== HEAP SUMMARY:
-==797634==     in use at exit: 0 bytes in 0 blocks
-==797634==   total heap usage: 60 allocs, 60 frees, 8,415,217 bytes allocated
-==797634== 
-==797634== All heap blocks were freed -- no leaks are possible
-==797634== 
-==797634== ERROR SUMMARY: 0 errors from 0 contexts (suppressed: 0 from 0)
-```
----
----
-
-Before running Valgrind or Helgrind, you must build the Debug variant of lf. This is because Valgrind and Helgrind require debug symbols to be present in the binary in order to provide meaningful output. If you try to run Valgrind or Helgrind on a Release build, you will get a lot of warnings and errors that are not relevant to your code.
-
-### Valgrind and Helgrind How To
+### Valgrind and Helgrind
 
 - To run Valgrind:
 
@@ -258,82 +285,7 @@ Copyright (C) 2007-2026, and GNU GPL'd, by OpenWorks LLP et al.
 Using Valgrind-3.29.0.GIT and LibVEX; rerun with -h for copyright info
 Command: ./lf4 -H
 2026-11-26T23:17:34Z Condensed Format by Bill Waller
-```
 
-```
-Helgrind Condensed Format - Errors by Context
-
-cntxt errors action size  at_addr by_addr fn                          thread  line
------ ------ ------ ---- -------- ------- ------------------------------ --- -----
-    1      1 read      4  56BD600  407D76 release_directory_chain          4  1268
-    1        write                 40721E mpmc_bulk_enqueue                8  1078
-    2      1 read      1  56BD65A  407BA4 worker                           4  1225
-    2        write                 407231 mpmc_bulk_enqueue                8  1078
-    3      1 read      4  56BD300  407AE5 worker                           4  1214
-    3        write                 40721E mpmc_bulk_enqueue                2  1078
-    4      1 read      2  56BD458  407AB5 worker                           4  1213
-    4        write                 4072A8 mpmc_bulk_enqueue                2  1078
-    5      2 read      2  56BD4DC  407BA4 worker                          15  1225
-    5        write                 407231 mpmc_bulk_enqueue                2  1078
-    6      2 read      4  56BD600  407D76 release_directory_chain          4  1268
-    6        write                 40721E mpmc_bulk_enqueue                8  1078
-    7      2 read      4  56BD640  407D4E release_directory_chain          4  1261
-    7        write                 407231 mpmc_bulk_enqueue                8  1078
-    8      2 write     8  56BD190  40721E mpmc_bulk_enqueue               15  1078
-    8        write                 40721E mpmc_bulk_enqueue                8  1078
-    9      2 read      4  56BD188  406D54 node_alloc                       8   995
-    9        write                 406E15 node_free                        2  1011
-   10      2 read      2  56BD358  407C82 worker                           4  1238
-   10        write                 407231 mpmc_bulk_enqueue                2  1078
-   11      3 read      4  56BD304  40843B finder                           8  1392
-   11        write                 40721E mpmc_bulk_enqueue                2  1078
-   12      3 write     4  56BD188  406E15 node_free                        8  1011
-   12        write                 406E15 node_free                        2  1011
-   13      3 write     8  56BD1C8  407231 mpmc_bulk_enqueue               15  1078
-   13        write                 407231 mpmc_bulk_enqueue                8  1078
-   14      3 write     4  56BD1C0  407231 mpmc_bulk_enqueue                8  1078
-   14        read                  407D4E release_directory_chain          2  1261
-   15      3 read      1  56BD658  407BA4 worker                           4  1225
-   15        write                 407231 mpmc_bulk_enqueue                8  1078
-   16      3 read      4  56BD300  407A93 worker                           8  1211
-   16        write                 40721E mpmc_bulk_enqueue                2  1078
-   17      3 read      2  56BD458  407A39 worker                           8  1206
-   17        write                 4072A8 mpmc_bulk_enqueue                2  1078
-   18      3 write     4  4AB2310  407705 mpmc_dequeue                     8  1135
-   18        write                 407453 mpmc_bulk_enqueue                2  1093
-   19      3 read      4  4AB2314  4076B0 mpmc_dequeue                     8  1134
-   19        write                 407429 mpmc_bulk_enqueue                2  1092
-   20      4 read      4  4AB2310  40761F mpmc_dequeue                     8  1123
-   20        write                 407453 mpmc_bulk_enqueue                2  1093
-   21      4 write     4  4AB2308  407453 mpmc_bulk_enqueue                2  1093
-   21        read                  40761F mpmc_dequeue                    16  1123
-   22      4 write     8  56BD2E0  4072B8 mpmc_bulk_enqueue               15  1078
-   22        write                 4072B8 mpmc_bulk_enqueue                8  1078
-   23      4 write     8  56BD2C0  4072A8 mpmc_bulk_enqueue               15  1078
-   23        write                 4072A8 mpmc_bulk_enqueue                8  1078
-   24      4 write     8  56BD2A0  407298 mpmc_bulk_enqueue               15  1078
-   24        write                 407298 mpmc_bulk_enqueue                8  1078
-   25      4 write     8  56BD280  407288 mpmc_bulk_enqueue               15  1078
-   25        write                 407288 mpmc_bulk_enqueue                8  1078
-   26      4 write     8  56BD260  407278 mpmc_bulk_enqueue               15  1078
-   26        write                 407278 mpmc_bulk_enqueue                8  1078
-   27      4 write     8  56BD240  407268 mpmc_bulk_enqueue               15  1078
-   27        write                 407268 mpmc_bulk_enqueue                8  1078
-   28      4 write     8  56BD220  407258 mpmc_bulk_enqueue               15  1078
-   28        write                 407258 mpmc_bulk_enqueue                8  1078
-   29      4 write     8  56BD200  407248 mpmc_bulk_enqueue               15  1078
-   29        write                 407248 mpmc_bulk_enqueue                8  1078
-   30      4 write     8  56BD1E0  40723B mpmc_bulk_enqueue               15  1078
-   30        write                 40723B mpmc_bulk_enqueue                8  1078
-   31      4 write     8  56BD1A0  407227 mpmc_bulk_enqueue               15  1078
-   31        write                 407227 mpmc_bulk_enqueue                8  1078
-   32      6 read      2  56BD358  407BA4 worker                           8  1225
-   32        write                 407231 mpmc_bulk_enqueue                2  1078
-      ------
-          97 total errors
-```
-
-```
 Helgrind Condensed Format - Cross Reference
 
 line_no errors Conflicts
@@ -359,95 +311,9 @@ line_no errors Conflicts
 total      194 (2 x 97) 
 ```
 
-```c
-Helgrind Condensed Format - Relevant Code Listing
-
-   >>> __G->queue[idx].next_free
-
-       static inline uint32_t node_alloc(GlobalContext *__G) {
-   995	        uint32_t next = __G->queue[idx].next_free;
-
-       static inline void node_free(GlobalContext *__G, uint32_t idx) {
-  1011	        __G->queue[idx].next_free = (uint32_t)head;
-```
-
-```c
-
-   >>>  __G->queue[pos & QUEUE_MASK]
-
-       bool mpmc_bulk_enqueue(GlobalContext *__G, ThreadLocal *__tl) {
-  1078	        *dst = __tl->stage[i];
-
-       void *worker(void *arg) {
-  1206	        uint32_t q_path_len = __G->queue[q_pos].name_len;
-  1211	        uint32_t parent_idx = __G->queue[q_pos].parent_idx;
-  1213	            cum_path_len += __G->queue[parent_idx].name_len + 1;
-  1214	            parent_idx = __G->queue[parent_idx].parent_idx;
-  1225	        memcpy(&__tl.path[write_cursor],
-  1226	               &__G->queue[q_pos].name, __G->queue[q_pos].name_len);
-  1238	            memcpy(&__tl.path[write_cursor],
-  1239	                   &__G->queue[parent_idx].name,
-  1240	                   __G->queue[parent_idx].name_len);
-  1261	        uint32_t prev = atomic_fetch_sub_explicit(
-  1262	            &__G->queue[curr].child_dirs_remaining,
-  1263	            1,
-  1264	            memory_order_acq_rel);
-  1268	            uint32_t parent = __G->queue[curr].parent_idx;
-
-       void *finder(GlobalContext *__G, ThreadLocal *__tl) {
-  1392	                __tl->depth = __G->queue[__tl->queue_idx].depth + 1;
-```
-
-```c
-
-   >>>  slot->node_idx
-   >>>  __G->ring[pos & QUEUE_MASK].node_idx
-
-       bool mpmc_bulk_enqueue(GlobalContext *__G, ThreadLocal *__tl) {
-  1092	                    slot->node_idx = allocated_indices[i];
-
-       bool mpmc_dequeue(GlobalContext *__G, uint32_t *out_node_idx) {
-  1134	                *out_node_idx = __G->ring[pos & QUEUE_MASK].node_idx;allocated_indices
-```
-
-```c
-
-   >>> slot->sequence
-   >>> __G->ring[pos & QUEUE_MASK].sequence
-
-       bool mpmc_bulk_enqueue(GlobalContext *__G, ThreadLocal *__tl) {
-  1093	                    atomic_store_explicit(&slot->sequence, pos + 1, memory_order_release);
- 
-       bool mpmc_dequeue(GlobalContext *__G, uint32_t *out_node_idx) {
-  1123	        uint32_t seq = atomic_load_explicit(&slot->sequence, memory_order_acquire);
-  1135	                atomic_store_explicit(&__G->ring[pos & QUEUE_MASK].sequence, pos + QUEUE_NODES, memory_order_release);
-```
-
-If you run Helgrind and don't get a zero errors count, build with -fsanitize and
-run the target program again. If you still get errors, then you have a real bug in your code. If you don't get any errors, then you have a false positive from Helgrind.
-
-
-```
-Helgrind, a thread error detector
-Copyright (C) 2007-2026, and GNU GPL'd, by OpenWorks LLP et al.
-Using Valgrind-3.29.0.GIT and LibVEX; rerun with -h for copyright info
-Command: ./lf -H
-2026-11-21T20:56:49Z Condensed Format by Bill Waller
-
-cntxt errors action size  at_addr by_addr fn                          thread  line
------ ------ ------ ---- -------- ------- ------------------------------ --- -----
-      ------
-           0 total errors
-
-      0       0 Conflicts
-         ------ -------------------------------------------------
-total         0 (2 x 0) 
----
-```
-
 ### Logging
 
-![lf3 logging](graphics/lf_log.png)
+![lf3 logging](screenshots/lf_log.png)
 
 Above is a screenshot of an lf debugging log in view. Notice that it uses a "Coders Timestamp" instead of the usual ISO_8601 timestamp. The Coders Timestamp is a pair of 64-bit integers that represent the number of milliseconds, microseconds, and nanoseconds elapsed since the program was started as well as an interval timer to track time between log entries. It is used for high-resolution timing and logging in lf, and it provides a far more precise measure of time than the standard ISO_8601 format. Most importantly, it contains meaningful information for developers who are debugging and profiling the performance of lf.
 
@@ -474,98 +340,6 @@ The CMake build creates a file in the lf/src directory named compile_commands.js
 Therefore, it is recommended to use CMake for building lf, at least initially.
 Once the compile_commands.json file is generated, you can use your favorite IDE
 or code editor to build and run lf, and to debug and profile it. 
-
-## Augmentation
-
-For shell scripting, it is strongly recommended that you augment lf with xargs, an application that builds and executes command lines from standard input. See:
-
-```bash
-man xargs.
-```
-
-Usage:
-
-```bash
-lf [option ...] [path] | xargs [option ...] [command] [initial-argument ...]
-```
-
-## lf Examples:
-
-[lf manual page](docs/lf.1.md)
-
-### Short format sorted
-
-```bash
-lf -S
-work/lf_notes/
-work/lf_notes/bulk_prefetch.md
-work/lf_notes/notes_adaptive_backoff.md
-work/lf_notes/notes_cache_line.md
-work/lf_notes/notes_cpu_affinity.md
-work/lf_notes/notes_ring_buffer_bench.md
-work/logs/
-work/logs/async_lockless_log.c
-work/logs/async_log.c
-work/logs/atomic_append.c
-work/logs/cycle_log_file.c
-work/logs/ui_backend.h
-work/logs/xx
-work/macros
-work/macros.c
-```
-
-### Long format sorted
-
-```bash
-lf -td -S | xargs ls -l
-
-work/regex/:
-total 8
--rw-r--r-- 1 bill bill 1469 Nov 12 16:32 regex.md
-drwxr-xr-x 2 bill bill 4096 Nov 12 16:32 thread
-
-work/regex/thread/:
-total 0
-
-work/ring/:
-total 12
--rw-r--r-- 1 bill bill 1733 Oct 31 10:29 bulk.c
--rw-r--r-- 1 bill bill 1001 Oct 31 10:31 cache_line_alignment.md
--rw-r--r-- 1 bill bill 3323 Oct 31 10:30 ghost_read.md
-```
-
-### lf as Pick input
-
-For a tui interface, augment lf with C-Menu or C-Menu pick, which allows you to select individual or multiple files from the output of lf. See:
-
-```bash
-man pick
-```
-
-* If you have C-Menu installed, you can use pick to select files from the output of lf.
-
-This pick command displays lf output in pick window, and a preview of each file is displayed in a separate window as you move the selector bar. When you find the file you want, press the space bar to open in your editor. This makes going through the Rustlings exercises a breeze. The following command displays all Rust source files in the exercises directory, and opens the selected file in nvim.
-
-```bash
-!pick -S "lf rustlings -L \".*exercises.*\.rs$\" -d4 -S -T9" -v -n 1 -T "Rustlings Source - Edit" -c "nvim %%"
-```
-
-#### lf and Pick with Rustlings Exercises
-
-![lf Rustlings Exercises](graphics/rustlings-a2.png)
-
-
-#### lf and Pick with Gimp
-
-In the C-Menu description file, main.m, the following line displays lf output in
-a pick window previews each file in a separate window as you move the selector bar. To edit the file highlighted by the selector bar, press the space bar.
-
-```bash
-!pick -S "lf -S photos -d3" -v -n 1 -T "Mixed Files" -c "gimp %%"
-```
-
-![lf with pick](graphics/View_Photos.png)
-
 
 ## Limitations
 

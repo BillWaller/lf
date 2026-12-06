@@ -5,10 +5,10 @@ directory="/home/bill"
 
 a[0]="find $directory"
 a[1]="fd . -H -I $directory"
-a[3]="./lf2 -H $directory"
-a[4]="./lf -H $directory"
+a[2]="./lf2 -H $directory"
+a[3]="./lf -H $directory"
 PUT="./lf"
-
+flag=""
 red="[0;31m"
 green="[0;32m"
 reset="[0m"
@@ -18,7 +18,13 @@ for i in "${!a[@]}"; do
     CommandStr="${a[$i]}"
     Command=$(echo $CommandStr | cut -d' ' -f1)
     echo $CommandStr
-    /bin/time -o time.out $CommandStr | wc -l >wc.out 2>&1
+    outfile="$Command.out"
+    if [ "$flag" = "c" ]; then
+        /bin/time -o time.out $CommandStr >$outfile
+        wc -l $outfile | cut -d' ' -f1 >wc.out
+    else
+        /bin/time -o time.out $CommandStr | wc -l >wc.out
+    fi
     grep -v "^Command" time.out
     if [ "$Command" = "find" ]; then
         expected=$(cat wc.out)
@@ -53,4 +59,4 @@ for i in 6 7 8 9 10 11 12 13 14 15 16; do
     fi
     echo ------------------------------------------------
 done
-rm time.out wc.out
+# rm time.out wc.out
