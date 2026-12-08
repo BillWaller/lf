@@ -4,9 +4,8 @@
 directory="/home/bill"
 
 a[0]="find $directory"
-a[1]="fd . -H -I $directory"
-a[2]="./lf2 -H $directory"
-a[3]="./lf -H $directory"
+a[1]="./lf -H $directory"
+a[2]="fd . -H -I $directory"
 PUT="./lf"
 flag=""
 red="[0;31m"
@@ -59,4 +58,4 @@ for i in 6 7 8 9 10 11 12 13 14 15 16; do
     fi
     echo ------------------------------------------------
 done
-# rm time.out wc.out
+rm time.out wc.out

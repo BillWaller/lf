@@ -1,7 +1,7 @@
 // lf.c
-// Copyright (C) 2025-2026 Bill Waller <
+// Copyright (C) 2025-2026 Bill Waller
 // lf - A lightning fast, lock-free, multi-threaded file finder for linux
-// lflfmtff
+// 7t5v3xbwlf
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
 #endif
@@ -209,7 +209,7 @@ static struct argp_option options[] = {
      0},
     {_("disp_level_mask"), 'D', "12345EDACO", 0,
      _("1-CONFIG, 2- INFO, 3-ERROR, 4-DEBUG, 5-CYCLE, E-ENQUEUE, D-DEQUEUE, "
-       "A-ALL, C-COUNT_ERRORS, O-ONLY_ERRORS"),
+       "A-ALL, C-COUNT_ERRORS, O-ONLY_ERRORS, T-THREADS, S-SPIN_COUNT"),
      0},
     {_("include_hidden"), 'H', "o", OPTION_ARG_OPTIONAL,
      _("Include hidden files (o=hidden only)"), 0},
@@ -335,6 +335,9 @@ static error_t parse_opt(int key, char *arg, struct argp_state *state) {
                     __G->only_errors = true;
                     __G->disp_level_mask |= ll_t[ONLY_ERRORS].bits;
                     break;
+                case 'T': // THREAD_COUNT
+                    __G->f_report_nthreads = true;
+                    break;
                 default:
                     break;
                 }
@@ -379,6 +382,9 @@ static error_t parse_opt(int key, char *arg, struct argp_state *state) {
                 case 'O': // ONLY_ERRORS
                     __G->only_errors = true;
                     __G->file_level_mask |= ll_t[ONLY_ERRORS].bits;
+                    break;
+                case 'T': // THREAD_COUNT
+                    __G->f_report_nthreads = true;
                     break;
                 default:
                     break;
@@ -560,6 +566,7 @@ int main(int argc, char **argv) {
     __G->use_color = false;
     __G->only_errors = false;
     __G->ignore_case = false;
+    __G->f_report_nthreads = false;
 #ifdef DEBUG_STRUCT
     rmet_log("__G",
              &__g,
@@ -602,17 +609,28 @@ int main(int argc, char **argv) {
     }
     if (__G->base_path[0] == '\0')
         strnz__cpy(__G->base_path, ".", MAXLEN - 1);
-    unsigned int nprocs = get_nprocs();
-    if (nprocs == 0)
-        nprocs = 1;
-    if (__G->nthreads == 0)
-        __G->nthreads = (nprocs > 1) ? (nprocs - 1) : 1;
+    int nprocs = get_nprocs();
+    // Normalize __G->nthreads
+    if (__G->nthreads >= nprocs)
+        __G->nthreads = nprocs;
     else {
-        if (__G->nthreads < 1)
+        if (__G->nthreads <= -nprocs)
             __G->nthreads = 1;
-        if (__G->nthreads > nprocs)
-            __G->nthreads = nprocs;
+        else if (__G->nthreads < 0)
+            __G->nthreads += nprocs;
     }
+    if (__G->nthreads == 0) {
+        // If the user has not specified the number of threads,
+        // we will use 80% of the available processors.
+        double nthreads = (double)nprocs;
+        nthreads -= (nthreads / 5) - .99;
+        nprocs = (unsigned int)nthreads;
+        if (nprocs == 0)
+            nprocs = 1;
+        __G->nthreads = nprocs;
+    }
+    if (__G->f_report_nthreads)
+        fprintf(stderr, "Using %d threads\n", __G->nthreads);
     termination_status = TS_SUCCESS;
     if (!__G->sort) {
         init_lf(__G, argc, argv);
@@ -962,7 +980,7 @@ bool init_lf(GlobalContext *__G, int argc, char **argv) {
         fprintf(stderr, _("Out of memory allocating threads\n"));
         goto endlf;
     }
-    for (unsigned int i = 0; i < __G->nthreads; i++) {
+    for (int i = 0; i < __G->nthreads; i++) {
         rc = pthread_create(&__G->threads[i], NULL, worker, __G);
         if (rc != 0) {
             if (__G->f_logging)
@@ -979,7 +997,7 @@ bool init_lf(GlobalContext *__G, int argc, char **argv) {
 endlf:
     if (__G->f_logging)
         lf_log(INFO, "Waiting for threads to finish...");
-    for (unsigned int i = 0; i < __G->nthreads; i++)
+    for (int i = 0; i < __G->nthreads; i++)
         pthread_join(__G->threads[i], NULL);
     // rc = pthread_mutex_destroy(&__G->output_mutex);
     // if (rc != 0)
@@ -1087,7 +1105,7 @@ static inline void write_all_stdout(const char *buf, size_t len) {
     size_t written = 0;
     while (written < len) {
         ssize_t n = write(STDOUT_FILENO, buf + written, len - written);
-        if (__builtin_expect(n <= 0, 0)) {
+        if (n <= 0, 0) {
             if (n < 0 && errno == EINTR)
                 continue;
             break;
@@ -1144,8 +1162,8 @@ bool append_output_buffer_with_color(GlobalContext *__G, ThreadLocal *__tl,
         fprintf(stderr, "Error: path is null\n");
         return false;
     }
-    // if (__builtin_expect(__tl->output_buffer == nullptr || path == nullptr,
-    // 0))
+    // if (__tl->output_buffer == nullptr || path == nullptr
+    // )
     //     return false;
 
     bool append_slash = (__tl->effective_type == DT_DIR);
@@ -1191,7 +1209,7 @@ bool append_output_buffer_with_color(GlobalContext *__G, ThreadLocal *__tl,
 
     size_t line_len = dir_seg_len + file_seg_len;
 
-    if (__builtin_expect(__tl->output_buffer->len + line_len > sizeof(__tl->output_buffer->data), 0))
+    if (__tl->output_buffer->len + line_len > sizeof(__tl->output_buffer->data))
         flush_output_buffer(__G, __tl);
 
     char *dst = __tl->output_buffer->data + __tl->output_buffer->len;
@@ -1256,28 +1274,13 @@ bool append_output_buffer_with_color(GlobalContext *__G, ThreadLocal *__tl,
  * @return true if the path was successfully appended, false otherwise.
  */
 bool append_output_buffer(GlobalContext *__G, ThreadLocal *__tl, const char *path, size_t path_len, bool append_slash) {
-    // if (__builtin_expect(__tl->output_buffer == nullptr || path == nullptr,
-    // 0))
-    // if (__builtin_expect(path == nullptr, 0))
-    //     return false;
-
     size_t line_len = path_len + (append_slash ? 1 : 0) + 1;
-    // if (__builtin_expect(line_len > sizeof(__tl->output_buffer->data), 0)) {
-    //     flush_output_buffer(__G, __tl);
-    //     write_all_stdout(path, path_len);
-    //     if (append_slash)
-    //         write_all_stdout("/", 1);
-    //     write_all_stdout("\n", 1);
-    //     return true;
-    // }
-
-    if (__builtin_expect(__tl->output_buffer->len + line_len > sizeof(__tl->output_buffer->data), 0))
+    if (__tl->output_buffer->len + line_len > sizeof(__tl->output_buffer->data))
         flush_output_buffer(__G, __tl);
-
     char *dst = __tl->output_buffer->data + __tl->output_buffer->len;
     memcpy(dst, path, path_len);
     dst += path_len;
-    if (__builtin_expect(append_slash, 0))
+    if (append_slash)
         *dst++ = '/';
     *dst++ = '\n';
     __tl->output_buffer->len += line_len;
@@ -1320,6 +1323,45 @@ static inline uint32_t node_alloc(GlobalContext *__G) {
     }
 }
 /**
+ * @brief Allocate multiple free QueueNodes from the global arena in bulk.
+ *
+ * This function attempts to allocate multiple free QueueNodes from the global
+ * arena in a single atomic operation. It uses atomic operations to ensure thread
+ * safety and handles contention by spinning until enough free nodes are
+ * available or the pool is exhausted.
+ *
+ * @param __G Pointer to the global context.
+ * @param count The number of QueueNodes to allocate.
+ * @param out_indices An array to store the indices of the allocated QueueNodes.
+ * @return true if the requested number of nodes were successfully allocated,
+ *         false if there were not enough free nodes available.
+ */
+static inline bool node_alloc_bulk(GlobalContext *__G, uint32_t count, uint32_t *out_indices) {
+    uint64_t head = atomic_load_explicit(&__G->free_head, memory_order_acquire);
+    while (true) {
+        uint32_t curr = (uint32_t)head;
+        for (uint32_t i = 0; i < count; i++) {
+            if (__builtin_expect(curr == INVALID_NODE, 0)) {
+                return false; // Not enough free nodes; nothing popped so no rollback needed!
+            }
+            out_indices[i] = curr;
+            curr = atomic_load_explicit(&__G->queue[curr].next_free, memory_order_relaxed);
+        }
+
+        uint64_t tag = (head >> 32) + 1;
+        uint64_t new_head = (tag << 32) | curr;
+        if (__builtin_expect(atomic_compare_exchange_weak_explicit(
+                                 &__G->free_head, &head, new_head,
+                                 memory_order_acquire, memory_order_relaxed),
+                             1)) {
+            return true;
+        }
+#if defined(__x86_64__)
+        __builtin_ia32_pause();
+#endif
+    }
+}
+/**
  * @brief Free a previously allocated QueueNode back to the global arena.
  *
  * This function returns a previously allocated QueueNode back to the global
@@ -1346,6 +1388,34 @@ static inline void node_free(GlobalContext *__G, uint32_t idx) {
 #endif
     }
 }
+static inline void node_free_bulk(GlobalContext *__G, const uint32_t *indices, uint32_t count) {
+    if (__builtin_expect(count == 0, 0))
+        return;
+
+    // Link nodes locally (zero atomics, zero contention)
+    for (uint32_t i = 0; i < count - 1; i++) {
+        atomic_store_explicit(&__G->queue[indices[i]].next_free, indices[i + 1], memory_order_relaxed);
+    }
+
+    uint32_t first = indices[0];
+    uint32_t last = indices[count - 1];
+    uint64_t head = atomic_load_explicit(&__G->free_head, memory_order_relaxed);
+    while (true) {
+        atomic_store_explicit(&__G->queue[last].next_free, (uint32_t)head, memory_order_relaxed);
+        uint64_t tag = (head >> 32) + 1;
+        uint64_t new_head = (tag << 32) | first;
+        if (__builtin_expect(atomic_compare_exchange_weak_explicit(
+                                 &__G->free_head, &head, new_head,
+                                 memory_order_release, memory_order_relaxed),
+                             1)) {
+            return;
+        }
+#if defined(__x86_64__)
+        __builtin_ia32_pause();
+#endif
+    }
+}
+
 /*╭──────────────────────────────────────────────────────────────╮
   │ MPMC_ENQUEUE                                                 │
   ╰──────────────────────────────────────────────────────────────╯*/
@@ -1379,10 +1449,10 @@ bool mpmc_enqueue(GlobalContext *__G, QueueNode *node, const char *path, size_t 
         } else { // Contended, try again
             pos = atomic_load_explicit(&__G->enqueue_pos, memory_order_relaxed);
         }
-        if (++spin_count > SPIN_LIMIT)
+        if (__builtin_expect(++spin_count > SPIN_LIMIT, 0))
             return false;
         else {
-            if (spin_count > SPIN_LIMIT / 2)
+            if (__builtin_expect(spin_count > SPIN_LIMIT / 2, 0))
                 sched_yield();
         }
 #if defined(__x86_64__)
@@ -1396,142 +1466,112 @@ bool mpmc_enqueue(GlobalContext *__G, QueueNode *node, const char *path, size_t 
     atomic_thread_fence(memory_order_release);
     return true;
 }
-/*╭──────────────────────────────────────────────────────────────╮
-  │ MPMC_BULK_ENQUEUE                                            │
-  ╰──────────────────────────────────────────────────────────────╯*/
-/**
- * @brief Bulk enqueue multiple QueueNodes into the MPMC ring buffer.
- *
- * This function attempts to enqueue multiple QueueNodes into the MPMC ring buffer
- * in a single operation. It first allocates the required number of free QueueNodes,
- * populates them with data, and then publishes their indices into the ring buffer.
- *
- * @param __G Pointer to the global context.
- * @param __tl Pointer to the thread-local context containing the nodes to enqueue.
- * @return true if all nodes were successfully enqueued, false otherwise.
- */
+
 bool mpmc_bulk_enqueue(GlobalContext *__G, ThreadLocal *__tl) {
     uint32_t count = __tl->stage_idx;
-    if (count == 0) {
+    if (__builtin_expect(count == 0, 0)) {
         return true;
     }
+
     uint32_t allocated_indices[STAGE_NODES];
-    // 1. Allocate 'count' free QueueNodes and populate them before publishing
-    for (uint32_t i = 0; i < count; i++) {
-        uint32_t idx = node_alloc(__G);
-        if (idx == INVALID_NODE) {
-            for (uint32_t j = 0; j < i; j++)
-                node_free(__G, allocated_indices[j]);
-            return false;
-        }
-        allocated_indices[i] = idx;
-        __G->queue[idx].parent_idx = __tl->stage[i].parent_idx;
-        __G->queue[idx].depth = __tl->stage[i].depth;
-        __G->queue[idx].dev = __tl->stage[i].dev;
-        __G->queue[idx].ino = __tl->stage[i].ino;
-        __G->queue[idx].name_len = __tl->stage[i].name_len;
-        memcpy(__G->queue[idx].name, __tl->stage[i].name, __tl->stage[i].name_len + 1);
-        atomic_init(&__G->queue[idx].child_dirs_remaining, 1); // 1 = directory itself is active
+    // 1. Atomically allocate all 'count' nodes in a single CAS (no rollback loop needed)
+    if (__builtin_expect(!node_alloc_bulk(__G, count, allocated_indices), 0)) {
+        return false;
     }
-    // 2. Publish the allocated node indices into the MPMC ring buffer
+
+    // 2. Populate nodes (purely thread-local writes, zero atomics/branches inside)
     for (uint32_t i = 0; i < count; i++) {
-        uint32_t pos = atomic_load_explicit(&__G->enqueue_pos, memory_order_relaxed);
-        while (true) {
-            RingSlot *slot = &__G->ring[pos & QUEUE_MASK];
-            uint32_t seq = atomic_load_explicit(&slot->sequence, memory_order_acquire);
-            intptr_t diff = (intptr_t)seq - (intptr_t)pos;
-            if (diff == 0) {
-                if (atomic_compare_exchange_weak_explicit(
-                        &__G->enqueue_pos, &pos, pos + 1,
-                        memory_order_relaxed, memory_order_relaxed)) {
-                    slot->node_idx = allocated_indices[i];
-                    atomic_store_explicit(&slot->sequence, pos + 1, memory_order_release);
-                    break;
-                }
-            } else if (diff < 0) {
-                // Ring is temporarily full (unlikely since QUEUE_NODES == pool size)
+        uint32_t idx = allocated_indices[i];
+        QueueNode *dst = &__G->queue[idx];
+        QueueNode *src = &__tl->stage[i];
+        dst->parent_idx = src->parent_idx;
+        dst->depth = src->depth;
+        dst->dev = src->dev;
+        dst->ino = src->ino;
+        dst->name_len = src->name_len;
+        memcpy(dst->name, src->name, src->name_len + 1);
+        atomic_init(&dst->child_dirs_remaining, 1);
+    }
+    // 3. Reserve 'count' ring slots in one fetch_add and publish
+    uint32_t start_pos = atomic_fetch_add_explicit(&__G->enqueue_pos, count, memory_order_relaxed);
+    for (uint32_t i = 0; i < count; i++) {
+        uint32_t pos = start_pos + i;
+        RingSlot *slot = &__G->ring[pos & QUEUE_MASK];
+        while (__builtin_expect(atomic_load_explicit(&slot->sequence, memory_order_acquire) != pos, 0)) {
 #if defined(__x86_64__)
-                __builtin_ia32_pause();
+            __builtin_ia32_pause();
 #else
-                sched_yield();
+            sched_yield();
 #endif
-                pos = atomic_load_explicit(&__G->enqueue_pos, memory_order_relaxed);
-            } else {
-                pos = atomic_load_explicit(&__G->enqueue_pos, memory_order_relaxed);
-            }
         }
+        slot->node_idx = allocated_indices[i];
+        atomic_store_explicit(&slot->sequence, pos + 1, memory_order_release);
     }
+
     futex_wake_workers(__G, (int)count);
     return true;
 }
+
 /*╭──────────────────────────────────────────────────────────────╮
   │ MPMC_DEQUEUE                                                 │
   ╰──────────────────────────────────────────────────────────────╯*/
-/**
- * @brief Dequeue a QueueNode from the MPMC ring buffer.
- *
- * This function attempts to dequeue a single QueueNode from the MPMC ring buffer.
- * It uses atomic operations to ensure thread safety and handles contention by
- * spinning and waiting on a futex if necessary. The function also checks for
- * shutdown conditions and active tasks to determine when to stop waiting.
- *
- * @param __G Pointer to the global context.
- * @param q_pos Pointer to store the index of the dequeued QueueNode.
- * @return true if a node was successfully dequeued, false if the queue is empty
- *         or if shutdown conditions are met.
- */
 bool mpmc_dequeue(GlobalContext *__G, uint32_t *q_pos) {
     uint32_t pos = atomic_load_explicit(&__G->dequeue_pos, memory_order_relaxed);
     int spin_count = 0;
+
     while (true) {
-        uint32_t shut_down = atomic_load_explicit(&__G->shut_down, memory_order_acquire);
-        if (shut_down)
+        if (__builtin_expect(atomic_load_explicit(&__G->shut_down, memory_order_relaxed), 0)) {
             return false;
+        }
+
         RingSlot *slot = &__G->ring[pos & QUEUE_MASK];
         uint32_t seq = atomic_load_explicit(&slot->sequence, memory_order_acquire);
         intptr_t diff = (intptr_t)seq - (intptr_t)(pos + 1);
-        if (diff == 0) {
-            if (atomic_compare_exchange_weak_explicit(&__G->dequeue_pos, &pos, pos + 1, memory_order_acquire, memory_order_relaxed)) {
-                // Read the 32-bit node index and release the ring slot
-                // immediately
-                *q_pos = __G->ring[pos & QUEUE_MASK].node_idx;
-                atomic_store_explicit(&__G->ring[pos & QUEUE_MASK].sequence, pos + QUEUE_NODES, memory_order_release);
-                futex_wake_workers(__G, INT32_MAX);
+
+        if (__builtin_expect(diff == 0, 1)) {
+            if (__builtin_expect(atomic_compare_exchange_weak_explicit(
+                                     &__G->dequeue_pos, &pos, pos + 1,
+                                     memory_order_relaxed, memory_order_relaxed),
+                                 1)) {
+                *q_pos = slot->node_idx;
+                atomic_store_explicit(&slot->sequence, pos + QUEUE_NODES, memory_order_release);
                 return true;
             }
+            // CAS failed: 'pos' was automatically updated by compare_exchange_weak!
+            // Do NOT reload dequeue_pos here; immediately retry with the updated 'pos'.
             spin_count = 0;
-        } else if (diff < 0) {
+            continue;
+        }
+
+        if (diff < 0) {
             uint32_t active_tasks = atomic_load_explicit(&__G->active_tasks, memory_order_acquire);
-            if (active_tasks == 0) {
+            if (__builtin_expect(active_tasks == 0, 0)) {
                 uint32_t check_pos = atomic_load_explicit(&__G->dequeue_pos, memory_order_acquire);
                 uint32_t check_seq = atomic_load_explicit(
                     &__G->ring[check_pos & QUEUE_MASK].sequence, memory_order_acquire);
                 if ((intptr_t)check_seq - (intptr_t)(check_pos + 1) < 0) {
-                    atomic_exchange_explicit(&__G->shut_down, 1, memory_order_release);
+                    atomic_store_explicit(&__G->shut_down, 1, memory_order_release);
+                    futex_wake_workers(__G, INT32_MAX); // Wake sleeping workers so they exit cleanly
                     return false;
                 }
             }
-            if (++spin_count < 256) {
+            if (__builtin_expect(++spin_count < 256, 1)) {
 #if defined(__x86_64__)
                 __builtin_ia32_pause();
 #endif
             } else {
                 uint32_t epoch = atomic_load_explicit(&__G->work_epoch, memory_order_acquire);
                 atomic_fetch_add_explicit(&__G->waiting_workers, 1, memory_order_acq_rel);
-                // Re-check shutdown and active_tasks AFTER incrementing
-                // waiting_workers
-                // to prevent a lost-wakeup deadlock!
-                shut_down = atomic_load_explicit(&__G->shut_down, memory_order_acquire);
+                uint32_t shut_down = atomic_load_explicit(&__G->shut_down, memory_order_acquire);
                 active_tasks = atomic_load_explicit(&__G->active_tasks, memory_order_acquire);
-                if (!shut_down && active_tasks > 0)
+                if (__builtin_expect(!shut_down && active_tasks > 0, 1)) {
                     futex_wait_epoch(__G, epoch);
+                }
                 atomic_fetch_sub_explicit(&__G->waiting_workers, 1, memory_order_relaxed);
                 spin_count = 0;
             }
-            pos = atomic_load_explicit(&__G->dequeue_pos, memory_order_acquire);
-        } else {
-            pos = atomic_load_explicit(&__G->dequeue_pos, memory_order_acquire);
         }
+        pos = atomic_load_explicit(&__G->dequeue_pos, memory_order_relaxed);
     }
 }
 /*╭──────────────────────────────────────────────────────────────╮
@@ -1598,7 +1638,7 @@ void *worker(void *arg) {
             cum_path_len += __G->queue[parent_idx].name_len + 1;
             parent_idx = __G->queue[parent_idx].parent_idx;
         }
-        if (cum_path_len >= MAX_PATH_LEN) {
+        if (__builtin_expect(cum_path_len >= MAX_PATH_LEN, 0)) {
             atomic_fetch_sub_explicit(&__G->active_tasks, 1, memory_order_relaxed);
             continue;
         }
@@ -1723,7 +1763,7 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
     }
     while (1) {
         nread = getdents64(__tl->dir_fd, __tl->dir_buf, DIR_BUF_SIZE);
-        if (__builtin_expect(nread == -1, 0)) {
+        if (nread == -1) {
             atomic_fetch_add(&__G->error_count, 1);
             if (__G->f_logging)
                 lf_log(ERROR, "READDIR_FAIL,%s,%s", __tl->path, strerror(errno));
@@ -1754,13 +1794,13 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
             bool need_metadata = (__G->follow_links && actual_type == DT_LNK);
             // Only evaluate the complex logging mask arrays if logging is
             // explicitly active
-            if (__builtin_expect(__G->f_logging, 0)) {
+            if (__G->f_logging, 1) {
                 if ((__G->file_level_mask & ll_t[CYCLE].bits) ||
                     (__G->disp_level_mask & ll_t[CYCLE].bits)) {
                     need_metadata = true;
                 }
             }
-            if (__builtin_expect(need_metadata, 0)) {
+            if (need_metadata) {
                 rc = fstatat(__tl->dir_fd, entry->d_name,
                              __tl->sb,
                              AT_SYMLINK_NOFOLLOW);
@@ -1801,18 +1841,18 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
             /*╭──────────────────────────────────────────────────────────────╮
               │ DIRECTORY PROCESSING                                         │
               ╰──────────────────────────────────────────────────────────────╯*/
-            if (__builtin_expect(__tl->effective_type == DT_DIR, 0)) {
+            if (__tl->effective_type == DT_DIR) {
                 __tl->depth = __G->queue[__tl->queue_idx].depth + 1;
                 if (__G->max_depth > 0 && __tl->depth + 1 > __G->max_depth)
                     continue;
                 /*╭──────────────────────────────────────────────────────────╮
                   │ HIGH-PERFORMANCE CYCLE DETECTION (IF LINKS FOLLOWED)     │
                   ╰──────────────────────────────────────────────────────────╯*/
-                if (__builtin_expect(__G->follow_links && actual_type == DT_LNK, 0)) {
+                if (__G->follow_links && actual_type == DT_LNK) {
                     bool cycle_found = false;
                     char target_path[MAX_PATH_LEN];
                     //  = {'\0'};
-                    if (__builtin_expect(__G->f_logging, 0)) {
+                    if (__G->f_logging) {
                         if ((__G->file_level_mask & ll_t[CYCLE].bits) ||
                             (__G->disp_level_mask & ll_t[CYCLE].bits)) {
                             size_t len = readlinkat(__tl->dir_fd, entry->d_name, target_path,
@@ -1869,7 +1909,7 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
                 /*╭──────────────────────────────────────────────────────────────╮
                   │ CONDITIONALLY PRINT AS DIRECTORY                             │
                   ╰──────────────────────────────────────────────────────────────╯*/
-                if (__builtin_expect(entry->d_name[0] == '.', 0)) {
+                if (entry->d_name[0] == '.') {
                     if (!__G->include_hidden && !__G->hidden_only)
                         continue;
                 } else {
@@ -1884,7 +1924,7 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
                 /*╭──────────────────────────────────────────────────────────────╮
                   │ FILE PROCESSING FAST-PATH                                    │
                   ╰──────────────────────────────────────────────────────────────╯*/
-                if (__builtin_expect(entry->d_name[0] == '.', 0)) {
+                if (entry->d_name[0] == '.') {
                     if (!__G->include_hidden && !__G->hidden_only)
                         continue;
                 } else {
@@ -1892,7 +1932,7 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
                         continue;
                 }
                 // if (__tl->path[0] != '\0' && !__G->only_errors) {
-                if (__builtin_expect(!__G->only_errors, 1)) {
+                if (!__G->only_errors) {
                     build_path(__tl, entry->d_name);
                     print_file(__G, __tl);
                 }
@@ -1971,7 +2011,7 @@ void build_path(ThreadLocal *__tl, char *file_name) {
  */
 int print_file(GlobalContext *__G, ThreadLocal *__tl) {
     while (1) {
-        if (__builtin_expect(__G->suppress_types & lf_type_mask[__tl->effective_type], 0))
+        if (__G->suppress_types & lf_type_mask[__tl->effective_type])
             break;
         // Exclude non-matching files
         if (__builtin_expect(__G->flags & LF_REGEX, 0)) {
@@ -1989,7 +2029,7 @@ int print_file(GlobalContext *__G, ThreadLocal *__tl) {
             }
         }
         //  Exclude files not owned by specified user
-        if (__G->flags & LF_USER) {
+        if (__builtin_expect(__G->flags & LF_USER, 0)) {
             if (!__tl->sb_cached) {
                 if (stat(__tl->path, __tl->sb) == 0)
                     __tl->sb_cached = true;

@@ -1,3 +1,6 @@
+// lf.h
+// Bill Waller 2026
+// tvx753bwlf
 #pragma once
 #ifdef __cplusplus
 extern "C" {
@@ -508,7 +511,7 @@ typedef struct {
     _Atomic size_t error_count;
     _Atomic size_t log_error_count;
     pthread_t *threads;
-    unsigned int nthreads;
+    int nthreads;
     long start;
     uintmax_t user_id;
     char *user_name;
@@ -539,6 +542,7 @@ typedef struct {
     unsigned char include_types;
     unsigned char suppress_types;
     char log_record[MAX_LOG_RECORD_LEN];
+    bool f_report_nthreads;
     bool f_logging;
     bool use_color;
     char colors;
