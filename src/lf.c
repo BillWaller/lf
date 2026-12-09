@@ -8,7 +8,7 @@
 #ifndef _XOPEN_SOURCE
 #define _XOPEN_SOURCE 700
 #endif
-#include "lf_fast.h"
+#include "lf.h"
 #include <argp.h>
 #include <dirent.h>
 #include <errno.h>

@@ -51,7 +51,7 @@ extern "C" {
 #define MAX_LOG_REC_LEN 1024
 #define MAX_LOG_SIZE (1 << 17)
 #define QUEUE_MASK (QUEUE_NODES - 1)
-#define OUTPUT_BUF_SIZE 131072
+#define OUTPUT_BUF_SIZE (1 << 17)
 // #define DEBUG_CHILD_STAGING
 
 #if defined(__has_c_attribute)
@@ -151,7 +151,13 @@ typedef struct {
     char time_buf[MAX_TIMESTAMP_LEN];
     char record[MAX_LOG_REC_LEN];
 } LogCtx;
-
+enum {
+    OT_NOT_DETERMINED,
+    OT_TERMINAL,
+    OT_REG,
+    OT_PIPE,
+    OT_SOCK,
+} OutputType;
 // HELPER MACROS
 #define max(a, b)               \
     ({                          \
@@ -535,6 +541,7 @@ typedef struct {
     char base_path[MAX_PATH_LEN];
     DirColors dc;
     const char *dir_code;
+    size_t dir_code_len;
     char *re;
     char *ere;
     char *sbuffer;
@@ -543,6 +550,9 @@ typedef struct {
     unsigned char include_perms;
     unsigned char include_types;
     unsigned char suppress_types;
+    int output_type;
+    char when_fast_output;
+    bool fast_output;
     char log_record[MAX_LOG_RECORD_LEN];
     bool f_report_nthreads;
     bool f_logging;
