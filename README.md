@@ -46,45 +46,48 @@ Below is the actual output of timings for find, fd, and lf on a directory with
 * fd                   version 10.5.0
 * lf                   version 0.3.3
 
+---
+
+## find /home/bill
+
+0.36user 0.50system 0:00.87elapsed 99%CPU (0avgtext+0avgdata 35164maxresident)k
+0inputs+0outputs (0major+11926minor)pagefaults 0swaps
+found 450054 files
 
 ------------------------------------------------
-### find /home/bill
 
-0.34user 0.40system 0:00.74elapsed 99%CPU (0avgtext+0avgdata 35260maxresident)k
-0inputs+0outputs (0major+11971minor)pagefaults 0swaps
-found 451902 files
+## ./lf -F -H /home/bill
 
-------------------------------------------------
-### fd . -H -I /home/bill
-
-0.78user 0.56system 0:00.19elapsed 702%CPU (0avgtext+0avgdata 59036maxresident)k
-0inputs+0outputs (0major+14035minor)pagefaults 0swaps
-expected 451901 files, found 451901 files
+0.18user 0.60system 0:00.07elapsed 1048%CPU (0avgtext+0avgdata 62476maxresident)k
+0inputs+0outputs (0major+975minor)pagefaults 0swaps
+expected 450053 files, found 450053 files
 
 ------------------------------------------------
-### ./lf -H -T 14 /home/bill
 
-0.21user 0.52system 0:00.06elapsed 1135%CPU (0avgtext+0avgdata 62720maxresident)k
-0inputs+0outputs (0major+1097minor)pagefaults 0swaps
-expected 451901 files, found 451901 files
+## fd . -H -I /home/bill
+
+0.89user 0.71system 0:00.28elapsed 562%CPU (0avgtext+0avgdata 48216maxresident)k
+0inputs+0outputs (0major+13691minor)pagefaults 0swaps
+expected 450053 files, found 450053 files
 
 ---
+
 ### Summary:
 
 
 | Command               | Milliseconds | CPU% | Memory | Faults | Files   |
 | --------------------- | ------------ | ---- | ------ | ------ | ------- |
-| find /home/bill       | 740          | 99   | 35,260 | 11,971 | 451,902 |
-| fd . -H -I /home/bill | 190          | 702  | 59,036 | 14,035 | 451,901 |
-| lf -H /home/bill      | 60           | 1135 | 62,720 | 1,097  | 541,901 |
+| find /home/bill       | 870          | 99   | 35,164 | 11,926 | 450,054 |
+| fd . -H -I /home/bill | 280          | 562 | 48,216 | 13,691 | 450,053 |
+| lf -H /home/bill      | 70           | 1048 | 62,476 | 975    | 450,053 |
 
 
 
-| Binary | Size in Bytes | Notes                    |
-| ------ | ------------- | ------------------------ |
+| Binary | Size in Bytes | Notes    |
+| ------ | ------------- | -------- |
 | find   | 221,480       | stripped |
-| fd     | 3,644,336     | stripped                 |
-| lf     | 59,056        | stripped                 |
+| fd     | 3,644,336     | stripped |
+| lf     | 75,456        | stripped |
 
 
 #### Executable Size - find vs lf
