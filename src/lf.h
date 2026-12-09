@@ -51,7 +51,7 @@ extern "C" {
 #define MAX_LOG_REC_LEN 1024
 #define MAX_LOG_SIZE (1 << 17)
 #define QUEUE_MASK (QUEUE_NODES - 1)
-#define OUTPUT_BUF_SIZE (32 * MAX_PATH_LEN)
+#define OUTPUT_BUF_SIZE 131072
 // #define DEBUG_CHILD_STAGING
 
 #if defined(__has_c_attribute)
@@ -499,6 +499,7 @@ typedef struct {
     alignas(64) _Atomic uint32_t waiting_workers;
     alignas(64) RingSlot ring[QUEUE_NODES];
     alignas(64) _Atomic uint64_t free_head;
+    alignas(64) _Atomic uint32_t output_futex;
     alignas(64) QueueNode *queue;
     //  } GlobalSharedContext;
     //  // Above to be separated into GlobalSharedContext
@@ -512,6 +513,7 @@ typedef struct {
     _Atomic size_t log_error_count;
     pthread_t *threads;
     int nthreads;
+    int rthreads;
     long start;
     uintmax_t user_id;
     char *user_name;

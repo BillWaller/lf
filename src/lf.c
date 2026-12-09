@@ -567,6 +567,9 @@ int main(int argc, char **argv) {
     __G->only_errors = false;
     __G->ignore_case = false;
     __G->f_report_nthreads = false;
+    // setvbuf(stdout, NULL, _IOLBF, 0);
+    fcntl(STDOUT_FILENO, F_SETPIPE_SZ, 1048576); // 1 MB (up to /proc/sys/fs/pipe-max-size)
+
 #ifdef DEBUG_STRUCT
     rmet_log("__G",
              &__g,
@@ -609,6 +612,9 @@ int main(int argc, char **argv) {
     }
     if (__G->base_path[0] == '\0')
         strnz__cpy(__G->base_path, ".", MAXLEN - 1);
+    /*╭──────────────────────────────────────────────────────────────╮
+      │ ALLOCATE THREADS                                             │
+      ╰──────────────────────────────────────────────────────────────╯*/
     int nprocs = get_nprocs();
     // Normalize __G->nthreads
     if (__G->nthreads >= nprocs)
@@ -623,14 +629,16 @@ int main(int argc, char **argv) {
         // If the user has not specified the number of threads,
         // we will use 80% of the available processors.
         double nthreads = (double)nprocs;
-        nthreads -= (nthreads / 5) - .99;
-        nprocs = (unsigned int)nthreads;
-        if (nprocs == 0)
-            nprocs = 1;
-        __G->nthreads = nprocs;
+        if (__G->sort)
+            nthreads -= (nthreads * .40) - .99;
+        else
+            nthreads -= (nthreads * .25) - .99;
+        __G->nthreads = (int)nthreads;
+        __G->rthreads = nprocs - (int)nthreads;
     }
     if (__G->f_report_nthreads)
-        fprintf(stderr, "Using %d threads\n", __G->nthreads);
+        fprintf(stderr, "Using %d nthreads, %d rthreads\n", __G->nthreads, __G->rthreads);
+
     termination_status = TS_SUCCESS;
     if (!__G->sort) {
         init_lf(__G, argc, argv);
@@ -670,26 +678,40 @@ int main(int argc, char **argv) {
  * @return Returns 0 on success, or an error code on failure.
  */
 int sort_lf_output(GlobalContext *__G, int argc, char **argv) {
-    // char tmp_str[MAXLEN];
+
     char *eargv[MAX_ARGS];
     int eargc = 0;
-    eargv[eargc++] = strdup("lfsort");
-    // ssnprintf(tmp_str, MAXLEN - 1, "--parallel=%d", __G->nthreads);
-    // eargv[eargc++] = strdup(tmp_str);
-    //  ssnprintf(tmp_str, MAXLEN - 1, "--buffer-size=%s", __G->sbuffer);
-    //  eargv[eargc++] = strdup(tmp_str);
-    if (__G->sort_reverse)
-        eargv[eargc++] = strdup("-r");
+    char arg_str[6][64] = {{0}};
+    if (__G->use_color == false) {
+        strnz__cpy(arg_str[eargc++], "sort", 63);
+        if (__G->rthreads > 0)
+            ssnprintf(arg_str[eargc++], MAXLEN - 1, "--parallel=%d", __G->rthreads);
+        if (__G->sbuffer[0] != '\0')
+            ssnprintf(arg_str[eargc++], MAXLEN - 1, "--buffer-size=%s", __G->sbuffer);
+        if (__G->sort_reverse)
+            strnz__cpy(arg_str[eargc++], "-r", 63);
+    } else {
+        strnz__cpy(arg_str[eargc++], "lfsort", 63);
+        if (__G->rthreads > 0)
+            ssnprintf(arg_str[eargc++], MAXLEN - 1, "--parallel=%d", __G->rthreads);
+        if (__G->sbuffer[0] != '\0')
+            ssnprintf(arg_str[eargc++], MAXLEN - 1, "--buffer=%s", __G->sbuffer);
+        if (__G->sort_reverse)
+            strnz__cpy(arg_str[eargc++], "-r", 63);
+    }
+    for (int i = 0; i < eargc; i++)
+        eargv[i] = arg_str[i];
     eargv[eargc] = nullptr;
     setenv("LC_ALL", "C", 1); // Set locale to C for consistent sorting
+
     int wstatus;
     int fds[2];
     pipe(fds); // Create the pipes
     pid_t pid1 = fork();
     if (pid1 == 0) { // Child process
         // Child's STDIN will be redirected to the read end of the pipe, so that the
-        // sort process will read the output of the finder from the pipe. Close the
-        // write end of the pipe in the child
+        // sort process will read the output of lf from the pipe.
+        // Close the write end of the pipe in the child
         close(fds[1]);
         dup2(fds[0], STDIN_FILENO); // Clone child's read pipe to STDIN_FILENO
         close(fds[0]);              // Close the original read end of the pipe
@@ -701,12 +723,11 @@ int sort_lf_output(GlobalContext *__G, int argc, char **argv) {
     dup2(fds[1], STDOUT_FILENO);         // Clone write pipe to STDOUT_FILENO
     stdout = fdopen(STDOUT_FILENO, "w"); // Reopen STDOUT as a stream
     setvbuf(stdout, NULL, _IOLBF, 0);    //  line buffering
+
     init_lf(__G, argc, argv);
     fclose(stdout);
     close(fds[1]);
     wait(&wstatus);
-    for (int i = 0; i < eargc; i++)
-        free(eargv[i]);
     return 0;
 }
 /*╭──────────────────────────────────────────────────────────────╮
@@ -873,6 +894,10 @@ void debug_out(GlobalContext *__G, int argc, char **argv) {
 bool init_lf(GlobalContext *__G, int argc, char **argv) {
     if (__G->disp_level_mask || __G->file_level_mask)
         __G->f_logging = true;
+
+    /*╭──────────────────────────────────────────────────────────────╮
+      │                                                              │
+      ╰──────────────────────────────────────────────────────────────╯*/
     LogCtx x_log_ctx = {
         .start_nsec = 0,
         .start_sec = 0,
@@ -946,7 +971,6 @@ bool init_lf(GlobalContext *__G, int argc, char **argv) {
       │ CREATE_ROOT_NODE                                             │
       ╰──────────────────────────────────────────────────────────────╯*/
     // 4. Resolve the root path string and stat details to populate slot 0
-    size_t path_len = strlen(__G->base_path);
     if (stat(__G->base_path, &sb) == -1) {
         perror("Failed to stat base_path");
         global_arena_destroy(__G);
@@ -1087,32 +1111,51 @@ void global_arena_destroy(GlobalContext *__G) {
         return;
     munmap(__G->arena, __G->arena_bytes);
 }
-/*╭──────────────────────────────────────────────────────────────╮
-  │ OUTPUT BUFFERING                                             │
-  ╰──────────────────────────────────────────────────────────────╯*/
-/**
- * @brief Write the entire buffer to stdout, handling partial writes.
- *
- * This function attempts to write the entire contents of the provided buffer
- * to stdout. It handles cases where the write() system call may write fewer
- * bytes than requested, and it continues writing until all bytes are written
- * or an error occurs.
- *
- * @param buf Pointer to the buffer containing data to write.
- * @param len The length of the buffer in bytes.
- */
-static inline void write_all_stdout(const char *buf, size_t len) {
+
+static inline void futex_lock(_Atomic uint32_t *futex) {
+    uint32_t c = 0;
+    // Fast path: uncontended lock (0 -> 1), zero syscalls
+    if (atomic_compare_exchange_strong_explicit(futex, &c, 1,
+                                                memory_order_acquire, memory_order_relaxed)) {
+        return;
+    }
+    // Slow path: mark as contended (2) and sleep in kernel
+    if (c != 2) {
+        c = atomic_exchange_explicit(futex, 2, memory_order_acquire);
+    }
+    while (c != 0) {
+        syscall(SYS_futex, futex, FUTEX_WAIT | FUTEX_PRIVATE_FLAG, 2, NULL, NULL, 0);
+        c = atomic_exchange_explicit(futex, 2, memory_order_acquire);
+    }
+}
+
+static inline void futex_unlock(_Atomic uint32_t *futex) {
+    // Fast path: if state was 1, nobody was waiting; skip FUTEX_WAKE syscall
+    if (atomic_fetch_sub_explicit(futex, 1, memory_order_release) != 1) {
+        atomic_store_explicit(futex, 0, memory_order_release);
+        syscall(SYS_futex, futex, FUTEX_WAKE | FUTEX_PRIVATE_FLAG, 1, NULL, NULL, 0);
+    }
+}
+
+static inline void write_all_stdout(GlobalContext *__G, const char *buf, size_t len) {
+    if (len == 0)
+        return;
+
+    futex_lock(&__G->output_futex);
     size_t written = 0;
     while (written < len) {
         ssize_t n = write(STDOUT_FILENO, buf + written, len - written);
-        if (n <= 0, 0) {
+        if (n <= 0) {
             if (n < 0 && errno == EINTR)
                 continue;
             break;
         }
         written += (size_t)n;
     }
+
+    futex_unlock(&__G->output_futex);
 }
+
 /**
  * @brief Flush the thread-local output buffer to stdout.
  *
@@ -1133,7 +1176,7 @@ void flush_output_buffer(GlobalContext *__G, ThreadLocal *__tl) {
     //  wrap ONLY write_all_stdout in __G->output_mutex.)
     char output_buffer[128];
     memcpy(output_buffer, __tl->output_buffer->data, 128);
-    write_all_stdout(__tl->output_buffer->data, __tl->output_buffer->len);
+    write_all_stdout(__G, __tl->output_buffer->data, __tl->output_buffer->len);
     __tl->output_buffer->len = 0;
 }
 /**
@@ -1152,8 +1195,6 @@ void flush_output_buffer(GlobalContext *__G, ThreadLocal *__tl) {
  */
 bool append_output_buffer_with_color(GlobalContext *__G, ThreadLocal *__tl,
                                      const char *path, size_t path_len) {
-    // fprintf(stderr, "__tl->output_buffer=%p, path=%p\n", (void
-    // *)__tl->output_buffer, (void *)path);
     if (__tl->output_buffer == nullptr) {
         fprintf(stderr, "Error: output_buffer is null\n");
         return false;
@@ -1162,10 +1203,6 @@ bool append_output_buffer_with_color(GlobalContext *__G, ThreadLocal *__tl,
         fprintf(stderr, "Error: path is null\n");
         return false;
     }
-    // if (__tl->output_buffer == nullptr || path == nullptr
-    // )
-    //     return false;
-
     bool append_slash = (__tl->effective_type == DT_DIR);
 
     // Split already-stripped `path` into `dir_disp` and `name`
@@ -1507,7 +1544,6 @@ bool mpmc_bulk_enqueue(GlobalContext *__G, ThreadLocal *__tl) {
         slot->node_idx = allocated_indices[i];
         atomic_store_explicit(&slot->sequence, pos + 1, memory_order_release);
     }
-
     futex_wake_workers(__G, (int)count);
     return true;
 }
@@ -1606,11 +1642,14 @@ void *worker(void *arg) {
         __tl.dir_code = __G->dir_code;
         __tl.dir_code_len = strlen(__tl.dir_code);
     }
-    // OutputBuffer output_buffer;
-    // __tl.output_buffer = &output_buffer;
-    OutputBuffer *output_buffer = (OutputBuffer *)malloc(sizeof(OutputBuffer));
-    __tl.output_buffer = output_buffer;
+    OutputBuffer output_buffer;
+    __tl.output_buffer = &output_buffer;
     __tl.output_buffer->len = 0;
+    size_t x = sizeof(OutputBuffer);
+    // OutputBuffer *output_buffer = (OutputBuffer
+    // *)malloc(sizeof(OutputBuffer));
+    // void *output_buffer = mmap(NULL, OUTPUT_BUF_SIZE, PROT_READ | PROT_WRITE,
+    // MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
     uint32_t q_pos = 0;
     char path[MAX_PATH_LEN];
     __tl.path = path;
@@ -1628,7 +1667,6 @@ void *worker(void *arg) {
         }
         atomic_thread_fence(memory_order_acquire);
         __tl.queue_idx = q_pos;
-        uint32_t q_path_len = __G->queue[q_pos].name_len;
         /*╭──────────────────────────────────────────────────────────────╮
           │ GET LENGTH OF PARENT PATH                                    │
           ╰──────────────────────────────────────────────────────────────╯*/
@@ -1654,7 +1692,6 @@ void *worker(void *arg) {
         fprintf(stderr, "line: %d, %s, T%lu, dequeued path %s\n", __LINE__, __func__, __tl.thread_id, __tl.path);
 #endif
         parent_idx = __G->queue[q_pos].parent_idx;
-        uint32_t p_path_len;
         while (parent_idx != NO_PARENT) {
             write_cursor -= 1;
             __tl.path[write_cursor] = '/';
@@ -1681,7 +1718,7 @@ void *worker(void *arg) {
         }
     }
     flush_output_buffer(__G, &__tl);
-    free(output_buffer);
+    munmap(&output_buffer, OUTPUT_BUF_SIZE);
     munmap(stage_arena, __tl.stage_arena_size);
     return NULL;
 }

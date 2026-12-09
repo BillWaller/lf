@@ -149,9 +149,9 @@ valgrind: lf
 		./lf -CA -H /home/bill
 
 install:
-	install -CDp	lf    -t $(INSTALL_BIN_DIR)
-	install -CDp lf.1.gz	-t $(INSTALL_MAN_DIR)
-	install -CDp lfsort	-t $(INSTALL_BIN_DIR)
+	install -CDp lf      -t $(INSTALL_BIN_DIR)
+	install -CDp lf.1.gz -t $(INSTALL_MAN_DIR)
+	install -CDp lfsort	 -t $(INSTALL_BIN_DIR)
 	./chkinst
 
 install_man:
