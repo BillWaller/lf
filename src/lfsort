@@ -1,2 +1,2 @@
 awk '{ clean=$0; gsub(/\x1b\[[0-9;]*[a-zA-Z]/, "", clean); print clean "\t" $0 
-}' | sort "$@" -t $'\t' -k1,1 | cut -f2-
+}' | sort $1 $2 $3 -t $'\t' -k1,1 | cut -f2-

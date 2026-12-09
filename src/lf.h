@@ -465,7 +465,7 @@ typedef struct {
     int dir_fd;
     const char *dir_code;
     size_t dir_code_len;
-    bool use_color;
+    bool f_colors;
     struct stat *sb;
     bool sb_cached;
     unsigned char effective_type;
@@ -546,8 +546,8 @@ typedef struct {
     char log_record[MAX_LOG_RECORD_LEN];
     bool f_report_nthreads;
     bool f_logging;
-    bool use_color;
-    char colors;
+    bool f_colors;
+    char when_colors;
     bool unlink;
     bool xdev;
     bool depth_first;

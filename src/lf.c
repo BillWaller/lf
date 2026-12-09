@@ -204,8 +204,8 @@ static struct argp_option options[] = {
      _("2- INFO, 3-ERROR, 4-DEBUG, 5-CYCLE, E-ENQUEUE, D-DEQUEUE, A-ALL, "
        "C-COUNT_ERRORS"),
      0},
-    {_("colors"), 'C', "ANT", 0,
-     _("colors A=always, N=Never, T=Terminal"),
+    {_("use_colors"), 'C', "ANT", 0,
+     _("use_colors A=always, N=Never, T=Terminal"),
      0},
     {_("disp_level_mask"), 'D', "12345EDACO", 0,
      _("1-CONFIG, 2- INFO, 3-ERROR, 4-DEBUG, 5-CYCLE, E-ENQUEUE, D-DEQUEUE, "
@@ -260,16 +260,16 @@ static error_t parse_opt(int key, char *arg, struct argp_state *state) {
         if (arg && arg[0] != '\0') {
             switch (arg[0]) {
             case 'A': // ALWAYS
-                __G->colors = 'A';
+                __G->when_colors = 'A';
                 break;
             case 'N': // NEVER
-                __G->colors = 'N';
+                __G->when_colors = 'N';
                 break;
-            case 'T':              // TERMINAL
-                __G->colors = 'T'; // Default to terminal detection
+            case 'T':                   // TERMINAL
+                __G->when_colors = 'T'; // Default to terminal detection
                 break;
             default:
-                __G->colors = 'T'; // Terminal detection
+                __G->when_colors = 'T'; // Terminal detection
                 break;
             }
         }
@@ -559,11 +559,12 @@ int main(int argc, char **argv) {
     __G->follow_links = false;
     __G->count = false;
     __G->count_silently = false;
-    __G->sbuffer = _("4G");
+    __G->sbuffer = "1G";
     __G->xdev = false;
     __G->re = NULL;
     __G->ere = NULL;
-    __G->use_color = false;
+    __G->when_colors = 'T'; // Default to terminal detection
+    __G->f_colors = false;
     __G->only_errors = false;
     __G->ignore_case = false;
     __G->f_report_nthreads = false;
@@ -638,7 +639,16 @@ int main(int argc, char **argv) {
     }
     if (__G->f_report_nthreads)
         fprintf(stderr, "Using %d nthreads, %d rthreads\n", __G->nthreads, __G->rthreads);
-
+    if (__G->when_colors == 'A')
+        __G->f_colors = true;
+    else if (__G->when_colors == 'N')
+        __G->f_colors = false;
+    else
+        __G->f_colors = isatty(STDOUT_FILENO);
+    if (__G->f_colors == true) {
+        parse_ls_colors(&__G->dc);
+        __G->dir_code = __G->dc.di;
+    }
     termination_status = TS_SUCCESS;
     if (!__G->sort) {
         init_lf(__G, argc, argv);
@@ -682,7 +692,7 @@ int sort_lf_output(GlobalContext *__G, int argc, char **argv) {
     char *eargv[MAX_ARGS];
     int eargc = 0;
     char arg_str[6][64] = {{0}};
-    if (__G->use_color == false) {
+    if (__G->f_colors == false) {
         strnz__cpy(arg_str[eargc++], "sort", 63);
         if (__G->rthreads > 0)
             ssnprintf(arg_str[eargc++], MAXLEN - 1, "--parallel=%d", __G->rthreads);
@@ -691,11 +701,14 @@ int sort_lf_output(GlobalContext *__G, int argc, char **argv) {
         if (__G->sort_reverse)
             strnz__cpy(arg_str[eargc++], "-r", 63);
     } else {
+        char *shell = getenv("SHELL");
+        strnz__cpy(arg_str[eargc++], shell, 63);
+        strnz__cpy(arg_str[eargc++], "-c", 63);
         strnz__cpy(arg_str[eargc++], "lfsort", 63);
         if (__G->rthreads > 0)
             ssnprintf(arg_str[eargc++], MAXLEN - 1, "--parallel=%d", __G->rthreads);
         if (__G->sbuffer[0] != '\0')
-            ssnprintf(arg_str[eargc++], MAXLEN - 1, "--buffer=%s", __G->sbuffer);
+            ssnprintf(arg_str[eargc++], MAXLEN - 1, "--buffer-size=%s", __G->sbuffer);
         if (__G->sort_reverse)
             strnz__cpy(arg_str[eargc++], "-r", 63);
     }
@@ -723,7 +736,6 @@ int sort_lf_output(GlobalContext *__G, int argc, char **argv) {
     dup2(fds[1], STDOUT_FILENO);         // Clone write pipe to STDOUT_FILENO
     stdout = fdopen(STDOUT_FILENO, "w"); // Reopen STDOUT as a stream
     setvbuf(stdout, NULL, _IOLBF, 0);    //  line buffering
-
     init_lf(__G, argc, argv);
     fclose(stdout);
     close(fds[1]);
@@ -939,16 +951,6 @@ bool init_lf(GlobalContext *__G, int argc, char **argv) {
     }
     debug_out(__G, argc, argv);
     termination_status = TS_SUCCESS;
-    if (__G->colors == 'A')
-        __G->use_color = true;
-    else if (__G->colors == 'N')
-        __G->use_color = false;
-    else
-        __G->use_color = isatty(STDOUT_FILENO);
-    if (__G->use_color == true) {
-        parse_ls_colors(&__G->dc);
-        __G->dir_code = __G->dc.di;
-    }
     int rc = 0;
     struct stat sb;
     rc = stat(__G->base_path, &sb);
@@ -1636,9 +1638,9 @@ void *worker(void *arg) {
     __tl.sb_cached = false;
     char dir_buf[DIR_BUF_SIZE];
     __tl.dir_buf = dir_buf;
-    __tl.use_color = false;
-    if (__G->use_color == true) {
-        __tl.use_color = __G->use_color;
+    __tl.f_colors = false;
+    if (__G->f_colors == true) {
+        __tl.f_colors = __G->f_colors;
         __tl.dir_code = __G->dir_code;
         __tl.dir_code_len = strlen(__tl.dir_code);
     }
@@ -2025,7 +2027,7 @@ void flush_stage_buffer(GlobalContext *__G, ThreadLocal *__tl) {
 void build_path(ThreadLocal *__tl, char *file_name) {
     __tl->path_len = __tl->parent_path_len;
     __tl->path[__tl->path_len++] = '/';
-    if (__tl->use_color)
+    if (__tl->f_colors)
         memcpy(__tl->parent_path, __tl->path, __tl->parent_path_len);
     __tl->d_name = file_name;
     memcpy(__tl->path + __tl->path_len, file_name, __tl->d_name_len);
@@ -2124,7 +2126,7 @@ int print_file(GlobalContext *__G, ThreadLocal *__tl) {
             path_len -= 2;
         }
         if (__builtin_expect(path_len > 0, 1)) {
-            if (__builtin_expect(__tl->use_color, 0)) {
+            if (__builtin_expect(__tl->f_colors, 0)) {
                 // fprintf(stderr, "--->%s<--->%s<---\n", path, __tl->d_name);
                 append_output_buffer_with_color(__G, __tl, path, path_len);
             } else
