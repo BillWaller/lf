@@ -4,8 +4,8 @@
 directory="/home/bill"
 
 a[0]="find $directory"
-a[2]="./lf -H $directory"
-a[1]="./lf2 -H $directory"
+a[1]="./lf -F -H $directory"
+a[2]="./lf2 -H $directory"
 a[3]="fd . -H -I $directory"
 PUT="./lf"
 flag=""

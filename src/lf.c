@@ -8,7 +8,7 @@
 #ifndef _XOPEN_SOURCE
 #define _XOPEN_SOURCE 700
 #endif
-#include "lf.h"
+#include "lf_fast.h"
 #include <argp.h>
 #include <dirent.h>
 #include <errno.h>
@@ -189,6 +189,7 @@ static struct argp_option options[] = {
     {_("xdev"), 'x', _("bool"), 0, _("Do not traverse mount points"),
      0},
     {_("ere"), 'e', _("regex"), 0, _("Exclude regular expression"), 0},
+    {_("when_fast_output"), 'F', "ANT", OPTION_ARG_OPTIONAL, _("Fast output, A-Always (may overrun slow receiver), N-Never"), 0},
     {_("ignore_case"), 'i', 0, 0, _("Search ignore case"), 0},
     {_("include_perms"), 'p', _("sgrwx"), 0,
      _("x-execute, w-write, r-read, s-setuid, g-setgid"), 0},
@@ -204,9 +205,7 @@ static struct argp_option options[] = {
      _("2- INFO, 3-ERROR, 4-DEBUG, 5-CYCLE, E-ENQUEUE, D-DEQUEUE, A-ALL, "
        "C-COUNT_ERRORS"),
      0},
-    {_("use_colors"), 'C', "ANT", 0,
-     _("use_colors A=always, N=Never, T=Terminal"),
-     0},
+    {_("when_use_colors"), 'C', "ANT", OPTION_ARG_OPTIONAL, _("When use colors A=always, N=Never, T=Terminal"), 0},
     {_("disp_level_mask"), 'D', "12345EDACO", 0,
      _("1-CONFIG, 2- INFO, 3-ERROR, 4-DEBUG, 5-CYCLE, E-ENQUEUE, D-DEQUEUE, "
        "A-ALL, C-COUNT_ERRORS, O-ONLY_ERRORS, T-THREADS, S-SPIN_COUNT"),
@@ -258,6 +257,7 @@ static error_t parse_opt(int key, char *arg, struct argp_state *state) {
         break;
     case 'C':
         if (arg && arg[0] != '\0') {
+            __G->when_colors = 'A';
             switch (arg[0]) {
             case 'A': // ALWAYS
                 __G->when_colors = 'A';
@@ -265,11 +265,10 @@ static error_t parse_opt(int key, char *arg, struct argp_state *state) {
             case 'N': // NEVER
                 __G->when_colors = 'N';
                 break;
-            case 'T':                   // TERMINAL
-                __G->when_colors = 'T'; // Default to terminal detection
+            case 'T': // TERMINAL DETECTION
+                __G->when_colors = 'T';
                 break;
             default:
-                __G->when_colors = 'T'; // Terminal detection
                 break;
             }
         }
@@ -281,6 +280,24 @@ static error_t parse_opt(int key, char *arg, struct argp_state *state) {
     case 'e':
         __G->ere = strdup(arg);
         __G->flags |= LF_EXC_REGEX;
+        break;
+    case 'F':
+        if (arg && arg[0] != '\0') {
+            __G->when_fast_output = 'A';
+            switch (arg[0]) {
+            case 'A': // ALWAYS
+                __G->when_fast_output = 'A';
+                break;
+            case 'N': // NEVER
+                __G->when_fast_output = 'N';
+                break;
+            case 'T': // TYPE DETECTION
+                __G->when_fast_output = 'T';
+                break;
+            default:
+                break;
+            }
+        }
         break;
     case 'H':
         __G->include_hidden = true; // Include hidden files
@@ -563,11 +580,13 @@ int main(int argc, char **argv) {
     __G->xdev = false;
     __G->re = NULL;
     __G->ere = NULL;
-    __G->when_colors = 'T'; // Default to terminal detection
+    __G->when_colors = 'T'; // Terminal detection
     __G->f_colors = false;
     __G->only_errors = false;
     __G->ignore_case = false;
     __G->f_report_nthreads = false;
+    __G->when_fast_output = 'A'; // Type detection
+    __G->fast_output = true;
     // setvbuf(stdout, NULL, _IOLBF, 0);
     fcntl(STDOUT_FILENO, F_SETPIPE_SZ, 1048576); // 1 MB (up to /proc/sys/fs/pipe-max-size)
 
@@ -614,7 +633,7 @@ int main(int argc, char **argv) {
     if (__G->base_path[0] == '\0')
         strnz__cpy(__G->base_path, ".", MAXLEN - 1);
     /*╭──────────────────────────────────────────────────────────────╮
-      │ ALLOCATE THREADS                                             │
+      │ ALLOCATE THREAD COUNTS                                       │
       ╰──────────────────────────────────────────────────────────────╯*/
     int nprocs = get_nprocs();
     // Normalize __G->nthreads
@@ -648,6 +667,37 @@ int main(int argc, char **argv) {
     if (__G->f_colors == true) {
         parse_ls_colors(&__G->dc);
         __G->dir_code = __G->dc.di;
+        __G->dir_code_len = strlen(__G->dc.di);
+    }
+    /*╭──────────────────────────────────────────────────────────────╮
+      │ DETERMINE OUTPUT TYPE                                        │
+      ╰──────────────────────────────────────────────────────────────╯*/
+
+    __G->fast_output = true;
+    if (__G->when_fast_output == 'A')
+        __G->fast_output = true;
+    else if (__G->when_fast_output == 'N')
+        __G->fast_output = false;
+    else {
+        struct stat sb;
+        if (fstat(STDOUT_FILENO, &sb) == -1) {
+            perror("fstat");
+            return 1;
+        }
+        __G->output_type = OT_NOT_DETERMINED;
+        if (isatty(STDOUT_FILENO)) {
+            __G->output_type = OT_TERMINAL;
+        } else if (S_ISREG(sb.st_mode)) {
+            __G->output_type = OT_REG;
+        } else if (S_ISFIFO(sb.st_mode)) {
+            __G->output_type = OT_PIPE;
+        } else if (S_ISSOCK(sb.st_mode)) {
+            __G->output_type = OT_SOCK;
+        }
+        if (__G->output_type == OT_TERMINAL || __G->output_type == OT_REG)
+            __G->fast_output = true;
+        else
+            __G->fast_output = false;
     }
     termination_status = TS_SUCCESS;
     if (!__G->sort) {
@@ -1157,6 +1207,20 @@ static inline void write_all_stdout(GlobalContext *__G, const char *buf, size_t 
 
     futex_unlock(&__G->output_futex);
 }
+static inline void fast_write_all_stdout(GlobalContext *__G, const char *buf, size_t len) {
+    if (len == 0)
+        return;
+    size_t written = 0;
+    while (written < len) {
+        ssize_t n = write(STDOUT_FILENO, buf + written, len - written);
+        if (n <= 0) {
+            if (n < 0 && errno == EINTR)
+                continue;
+            break;
+        }
+        written += (size_t)n;
+    }
+}
 
 /**
  * @brief Flush the thread-local output buffer to stdout.
@@ -1178,7 +1242,11 @@ void flush_output_buffer(GlobalContext *__G, ThreadLocal *__tl) {
     //  wrap ONLY write_all_stdout in __G->output_mutex.)
     char output_buffer[128];
     memcpy(output_buffer, __tl->output_buffer->data, 128);
-    write_all_stdout(__G, __tl->output_buffer->data, __tl->output_buffer->len);
+    if (__G->fast_output)
+        fast_write_all_stdout(__G, __tl->output_buffer->data,
+                              __tl->output_buffer->len);
+    else
+        write_all_stdout(__G, __tl->output_buffer->data, __tl->output_buffer->len);
     __tl->output_buffer->len = 0;
 }
 /**
@@ -1644,10 +1712,13 @@ void *worker(void *arg) {
         __tl.dir_code = __G->dir_code;
         __tl.dir_code_len = strlen(__tl.dir_code);
     }
+    /*╭──────────────────────────────────────────────────────────────╮
+      │ OUTPUT_BUFFER                                                │
+      ╰──────────────────────────────────────────────────────────────╯*/
     OutputBuffer output_buffer;
     __tl.output_buffer = &output_buffer;
     __tl.output_buffer->len = 0;
-    size_t x = sizeof(OutputBuffer);
+    // size_t x = sizeof(OutputBuffer);
     // OutputBuffer *output_buffer = (OutputBuffer
     // *)malloc(sizeof(OutputBuffer));
     // void *output_buffer = mmap(NULL, OUTPUT_BUF_SIZE, PROT_READ | PROT_WRITE,
@@ -1720,7 +1791,7 @@ void *worker(void *arg) {
         }
     }
     flush_output_buffer(__G, &__tl);
-    munmap(&output_buffer, OUTPUT_BUF_SIZE);
+    // munmap(&output_buffer->data, OUTPUT_BUF_SIZE);
     munmap(stage_arena, __tl.stage_arena_size);
     return NULL;
 }
