@@ -14,7 +14,7 @@ A modern and capable alternative to find, fd is written in Rust and is designed 
 
 ### lf version 0.3.3
 
-lf is a new file finder with a user-friendly command line syntax and rich feature set. fd can be used as a drop-in replacement for find and fd, Nearing the absolute limits of the machine, lf is ten times faster than find and three times faster than fd. lf is, hands-down, the fastest file finder on the planet.
+lf is a new file finder with a user-friendly command line syntax and rich feature set. fd can be used as a drop-in replacement for find and fd. Nearing the absolute limits of the machine, lf is ten times faster than find and three times faster than fd. lf is, hands-down, the fastest file finder on the planet.
 
 ------------------------------------------------
  
