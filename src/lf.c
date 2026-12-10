@@ -218,7 +218,7 @@ static struct argp_option options[] = {
        "A-ALL, C-COUNT_ERRORS, O-ONLY_ERRORS, T-THREADS, S-SPIN_COUNT"),
      0},
     {_("include_hidden"), 'H', "o", OPTION_ARG_OPTIONAL,
-     _("Include hidden files (o=hidden only)"), 0},
+     _("Include hidden files, d=suppress hidden directories, o=hidden only"), 0},
     {_("follow_links"), 'L', 0, 0, _("Follow symbolic links"), 0},
     {_("sort_reverse"), 'R', 0, 0, _("Sort in Reverse order"), 0},
     {_("sort"), 'S', 0, 0, _("Sort in Ascending order"), 0},
@@ -274,8 +274,8 @@ static error_t parse_opt(int key, char *arg, struct argp_state *state) {
         }
         break;
     case 'C':
+        __G->when_colors = 'A';
         if (arg && arg[0] != '\0') {
-            __G->when_colors = 'A';
             switch (arg[0]) {
             case 'A': // ALWAYS
                 __G->when_colors = 'A';
@@ -300,8 +300,8 @@ static error_t parse_opt(int key, char *arg, struct argp_state *state) {
         __G->flags |= LF_EXC_REGEX;
         break;
     case 'F':
+        __G->when_fast_output = 'A';
         if (arg && arg[0] != '\0') {
-            __G->when_fast_output = 'A';
             switch (arg[0]) {
             case 'A': // ALWAYS
                 __G->when_fast_output = 'A';
@@ -319,13 +319,18 @@ static error_t parse_opt(int key, char *arg, struct argp_state *state) {
         break;
     case 'H':
         __G->include_hidden = true; // Include hidden files
-        if (arg && arg[0] == 'o') {
-            __G->hidden_only = true;
-            __G->include_hidden = true;
-        }
+        __G->hidden_only = false;
         __G->flags &= ~(LF_HIDE); // Turn hide flag off
-                                  // LF_HIDE = 0 - include hidden files,
-                                  // LF_HIDE = 1 - suppress hidden files
+        if (arg && arg[0] != '\0') {
+            switch (arg[0]) {
+            case 'o': // INCLUDE ONLY HIDDEN
+                __G->include_hidden = true;
+                __G->hidden_only = true;
+                break;
+            default:
+                break;
+            }
+        }
         break;
     case 'i':
         __G->ignore_case = true;
@@ -930,18 +935,18 @@ void debug_out(GlobalContext *__G, int argc, char **argv) {
     }
     fprintf(stderr, "\n");
     if (__G->flags & LF_REGEX)
-        fprintf(stderr, _("Include regex: %s\n\n"), __G->re);
+        fprintf(stderr, _("Include regex: %s\n"), __G->re);
     if (__G->flags & LF_EXC_REGEX)
-        fprintf(stderr, _("Exclude regex: %s\n\n"), __G->ere);
+        fprintf(stderr, _("Exclude regex: %s\n"), __G->ere);
     if (__G->after) {
         char buf[32];
         format_local_timestamp(__G->after, buf, sizeof(buf));
-        fprintf(stderr, _("Modified after: %s\n\n"), buf);
+        fprintf(stderr, _("Modified after: %s\n"), buf);
     }
     if (__G->before) {
         char buf[32];
         format_local_timestamp(__G->before, buf, sizeof(buf));
-        fprintf(stderr, _("Modified before: %s\n\n"), buf);
+        fprintf(stderr, _("Modified before: %s\n"), buf);
     }
     if (__G->file_size_min) {
         const char *units[] = {"b", "Kb", "Mb", "Gb", "Tb", "Pb", "Eb"};
@@ -953,20 +958,20 @@ void debug_out(GlobalContext *__G, int argc, char **argv) {
         }
         char buffer[32];
         ssnprintf(buffer, 32, "%ld %s", size, units[i]);
-        fprintf(stderr, _("Minimum file size: %s\n\n"), buffer);
+        fprintf(stderr, _("Minimum file size: %s\n"), buffer);
     }
     if (__G->max_depth)
-        fprintf(stderr, _("Max depth: %d\n\n"), __G->max_depth);
+        fprintf(stderr, _("Max depth: %d\n"), __G->max_depth);
     if (__G->ignore_case)
-        fprintf(stderr, _("Ignore case in regex matching.\n\n"));
+        fprintf(stderr, _("Ignore case in regex matching.\n"));
     if (__G->include_hidden)
-        fprintf(stderr, _("Include hidden files.\n\n"));
+        fprintf(stderr, _("Include hidden files.\n"));
     if (__G->follow_links)
-        fprintf(stderr, _("Follow symbolic links.\n\n"));
+        fprintf(stderr, _("Follow symbolic links.\n"));
     if (__G->sort)
-        fprintf(stderr, _("Sort output in ascending order.\n\n"));
+        fprintf(stderr, _("Sort output in ascending order.\n"));
     if (__G->sort_reverse)
-        fprintf(stderr, _("Sort output in reverse order.\n\n"));
+        fprintf(stderr, _("Sort output in reverse order.\n"));
     fprintf(stderr, "Data Sizes:\n\n");
     fprintf(stderr, "QueueNode size: %zu bytes\n", sizeof(QueueNode));
     return;
@@ -1991,6 +1996,8 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
                         continue;
                     if (entry->d_name[1] == '.' && entry->d_name[2] == '\0')
                         continue;
+                    if (!__G->include_hidden)
+                        continue;
                 }
             }
             /*╭──────────────────────────────────────────────────────────────╮
@@ -1999,7 +2006,7 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
             bool need_metadata = (__G->follow_links && actual_type == DT_LNK);
             // Only evaluate the complex logging mask arrays if logging is
             // explicitly active
-            if (__G->f_logging, 1) {
+            if (__G->f_logging) {
                 if ((__G->file_level_mask & ll_t[CYCLE].bits) ||
                     (__G->disp_level_mask & ll_t[CYCLE].bits)) {
                     need_metadata = true;

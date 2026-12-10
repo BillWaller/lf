@@ -1,1 +1,1 @@
-gdb -x cmds.gdb -q --args ./lf -td -H -b 2026-12-01 -a 2026-09-01
+gdb -x cmds.gdb -q --args ./lf -H
