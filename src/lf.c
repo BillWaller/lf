@@ -87,6 +87,13 @@ log_level ll_t[] = {
 };
 const char *tss_s[] = {TIMESTAMP_STYLE(AS_STRINGS)};
 const char *sgr_s[] = {ANSI_COLOR_LIST(AS_STRINGS)};
+/**
+ * @brief ANSI color codes for terminal output.
+ *
+ * This array defines the ANSI color codes for various colors used in terminal
+ * output. Each index corresponds to a specific color, and the value at that
+ * index is the ANSI escape code for that color.
+ */
 const char *sgr_c[] = {
     [BLACK] = "\033[30m",
     [RED] = "\033[31m",
@@ -242,10 +249,21 @@ static error_t parse_opt(int key, char *arg, struct argp_state *state) {
     bool a_toi_error = false;
     switch (key) {
     case 'a':
-        parse_local_timestamp(arg, &__G->before);
-        if (__G->after && __G->before && __G->before < __G->after) {
-            fprintf(stderr, _("-b time must be greater than -a time.\n"));
-            __G->before = 0;
+        __G->after = parse_local_date_time(arg);
+        if (__G->before != 0) {
+            if (__G->after && __G->before && __G->before < __G->after) {
+                fprintf(stderr, _("-a time must be less than -b time.\n"));
+                __G->after = 0;
+            }
+        }
+        break;
+    case 'b':
+        __G->before = parse_local_date_time(arg);
+        if (__G->after != 0) {
+            if (__G->after && __G->before && __G->before < __G->after) {
+                fprintf(stderr, _("-b time must be greater than -a time.\n"));
+                __G->before = 0;
+            }
         }
         break;
     case 'c':
@@ -548,6 +566,9 @@ int main(int argc, char **argv) {
     setlocale(LC_NUMERIC, "");
     int stack_base;
     mm.stack_base = (uintptr_t)&stack_base;
+    /*╭──────────────────────────────────────────────────────────────╮
+      │ INITIALIZE GlobalContext __G                                 │
+      ╰──────────────────────────────────────────────────────────────╯*/
     // GlobalContext __g;
     // GlobalContext *__G = &__g;
     GlobalContext *__G = (GlobalContext *)calloc(1, sizeof(GlobalContext));
@@ -564,7 +585,7 @@ int main(int argc, char **argv) {
     __G->log_error_count = false;
     __G->nthreads = 0;
     __G->ignore_case = false;
-    __G->include_types = 0xff;
+    __G->include_types = 0;
     __G->sort = false;
     __G->sort_reverse = false;
     __G->timestamp_style = CODER;
@@ -670,9 +691,8 @@ int main(int argc, char **argv) {
         __G->dir_code_len = strlen(__G->dc.di);
     }
     /*╭──────────────────────────────────────────────────────────────╮
-      │ DETERMINE OUTPUT TYPE                                        │
+      │ DETERMINE OUTPUT TYPE AND SET FAST_OUTPUT                    │
       ╰──────────────────────────────────────────────────────────────╯*/
-
     __G->fast_output = true;
     if (__G->when_fast_output == 'A')
         __G->fast_output = true;
@@ -700,8 +720,11 @@ int main(int argc, char **argv) {
             __G->fast_output = false;
     }
     termination_status = TS_SUCCESS;
+    /*╭──────────────────────────────────────────────────────────────╮
+      │ RUN_LF OR SORT_LF_OUTPUT                                     │
+      ╰──────────────────────────────────────────────────────────────╯*/
     if (!__G->sort) {
-        init_lf(__G, argc, argv);
+        run_lf(__G, argc, argv);
     } else
         termination_status = sort_lf_output(__G, argc, argv);
     if (__G->count) {
@@ -722,12 +745,11 @@ int main(int argc, char **argv) {
     exit(termination_status);
 }
 /**
- * @brief Sorts the output of the file finder using the system's sort command.
+ * @brief Sorts the output of the program using an external sort command.
  *
- * This function sets up a pipeline to sort the output of the file finder. It
- * forks a child process to execute the sort command, while the parent process
- * continues to generate the output. The sorted output is then displayed to the
- * user.
+ * This function sets up a pipeline to sort the output of the program using
+ * an external sort command. It forks a child process to execute the sort
+ * command and redirects the output of the main program to the sort command.
  *
  * @param __G Pointer to the GlobalContext structure containing configuration
  *            and state information.
@@ -735,10 +757,12 @@ int main(int argc, char **argv) {
  * @param argv An array of strings representing the arguments to be passed to
  *             the sort command.
  *
- * @return Returns 0 on success, or an error code on failure.
+ * @return Returns 0 on success, or a non-zero value on failure.
  */
 int sort_lf_output(GlobalContext *__G, int argc, char **argv) {
-
+    /*╭──────────────────────────────────────────────────────────────╮
+      │ PREPARE EXTERNAL COMMAND FOR EXECUTION                       │
+      ╰──────────────────────────────────────────────────────────────╯*/
     char *eargv[MAX_ARGS];
     int eargc = 0;
     char arg_str[6][64] = {{0}};
@@ -766,7 +790,9 @@ int sort_lf_output(GlobalContext *__G, int argc, char **argv) {
         eargv[i] = arg_str[i];
     eargv[eargc] = nullptr;
     setenv("LC_ALL", "C", 1); // Set locale to C for consistent sorting
-
+    /*╭──────────────────────────────────────────────────────────────╮
+      │ FORK AND EXECVP EXTERNAL COMMAND AS RECEIVER                 │
+      ╰──────────────────────────────────────────────────────────────╯*/
     int wstatus;
     int fds[2];
     pipe(fds); // Create the pipes
@@ -786,7 +812,10 @@ int sort_lf_output(GlobalContext *__G, int argc, char **argv) {
     dup2(fds[1], STDOUT_FILENO);         // Clone write pipe to STDOUT_FILENO
     stdout = fdopen(STDOUT_FILENO, "w"); // Reopen STDOUT as a stream
     setvbuf(stdout, NULL, _IOLBF, 0);    //  line buffering
-    init_lf(__G, argc, argv);
+    /*╭──────────────────────────────────────────────────────────────╮
+      │ RUN_LF AS PROVIDER FOR SORT                                  │
+      ╰──────────────────────────────────────────────────────────────╯*/
+    run_lf(__G, argc, argv);
     fclose(stdout);
     close(fds[1]);
     wait(&wstatus);
@@ -847,12 +876,13 @@ void debug_out(GlobalContext *__G, int argc, char **argv) {
     fprintf(stderr, _("  D-dequeue      %s\n"),
             __G->disp_level_mask & ll_t[DEQUEUE].bits ? _("true")
                                                       : _("|    false"));
-    fprintf(stderr, _("  A-all           %s\n"),
-            __G->disp_level_mask & ll_t[ALL].bits ? _("true") : _("|    false"));
+    fprintf(stderr, _("  A-all          %s\n"),
+            __G->disp_level_mask & ll_t[ALL].bits ? _("true")
+                                                  : _("|    false"));
     fprintf(stderr, _("  C-count errors %s\n"),
             __G->disp_level_mask & ll_t[COUNT_ERRORS].bits ? _("true")
                                                            : _("|    false"));
-    fprintf(stderr, _("  O-only errors   %s\n"),
+    fprintf(stderr, _("  O-only errors  %s\n"),
             __G->disp_level_mask & ll_t[ONLY_ERRORS].bits ? _("true")
                                                           : _("|    false"));
     fprintf(stderr, "\n");
@@ -942,7 +972,7 @@ void debug_out(GlobalContext *__G, int argc, char **argv) {
     return;
 }
 /*╭──────────────────────────────────────────────────────────────╮
-  │ INIT_LF                                                      │
+  │ RUN_LF                                                       │
   ╰──────────────────────────────────────────────────────────────╯*/
 /**
  * @brief Initializes the lf program, including regex compilation, logging, and
@@ -953,13 +983,10 @@ void debug_out(GlobalContext *__G, int argc, char **argv) {
  * @param argv Argument vector from the command line.
  * @return true if initialization is successful, false otherwise.
  */
-bool init_lf(GlobalContext *__G, int argc, char **argv) {
+bool run_lf(GlobalContext *__G, int argc, char **argv) {
     if (__G->disp_level_mask || __G->file_level_mask)
         __G->f_logging = true;
 
-    /*╭──────────────────────────────────────────────────────────────╮
-      │                                                              │
-      ╰──────────────────────────────────────────────────────────────╯*/
     LogCtx x_log_ctx = {
         .start_nsec = 0,
         .start_sec = 0,
@@ -972,6 +999,9 @@ bool init_lf(GlobalContext *__G, int argc, char **argv) {
         __G->suppress_types = __G->include_types ^ 0xff;
     __G->include_hidden = !(__G->flags & LF_HIDE);
     int reti = 0;
+    /*╭──────────────────────────────────────────────────────────────╮
+      │ REGULAR EXPRESSION SETUP                                     │
+      ╰──────────────────────────────────────────────────────────────╯*/
     __G->reg_flags = REG_EXTENDED;
     if (__G->ignore_case)
         __G->reg_flags |= REG_ICASE;
@@ -999,7 +1029,10 @@ bool init_lf(GlobalContext *__G, int argc, char **argv) {
             return false;
         }
     }
-    debug_out(__G, argc, argv);
+    if (__G->disp_level_mask == ll_t[CONFIG].bits) {
+        debug_out(__G, argc, argv);
+        exit(EXIT_SUCCESS);
+    }
     termination_status = TS_SUCCESS;
     int rc = 0;
     struct stat sb;
@@ -1163,7 +1196,15 @@ void global_arena_destroy(GlobalContext *__G) {
         return;
     munmap(__G->arena, __G->arena_bytes);
 }
-
+/**
+ * @brief Lock a futex.
+ *
+ * This function attempts to lock a futex by atomically changing its value from
+ * 0 to 1. If the futex is already locked (value is 1), it marks it as contended
+ * (value 2) and waits for it to become available using the FUTEX_WAIT syscall.
+ *
+ * @param futex Pointer to the atomic uint32_t representing the futex.
+ */
 static inline void futex_lock(_Atomic uint32_t *futex) {
     uint32_t c = 0;
     // Fast path: uncontended lock (0 -> 1), zero syscalls
@@ -1180,7 +1221,17 @@ static inline void futex_lock(_Atomic uint32_t *futex) {
         c = atomic_exchange_explicit(futex, 2, memory_order_acquire);
     }
 }
-
+/**
+ * @brief Unlock a futex.
+ *
+ * This function unlocks a futex by decrementing its value. If the previous
+ * value was 1, it indicates that no other threads were waiting, and the
+ * function returns without making a syscall. If the previous value was not 1,
+ * it sets the futex to 0 and wakes up one waiting thread using the FUTEX_WAKE
+ * syscall.
+ *
+ * @param futex Pointer to the atomic uint32_t representing the futex.
+ */
 static inline void futex_unlock(_Atomic uint32_t *futex) {
     // Fast path: if state was 1, nobody was waiting; skip FUTEX_WAKE syscall
     if (atomic_fetch_sub_explicit(futex, 1, memory_order_release) != 1) {
@@ -1188,7 +1239,19 @@ static inline void futex_unlock(_Atomic uint32_t *futex) {
         syscall(SYS_futex, futex, FUTEX_WAKE | FUTEX_PRIVATE_FLAG, 1, NULL, NULL, 0);
     }
 }
-
+/**
+ * @brief Write the entire buffer to stdout with locking.
+ *
+ * This function writes the entire buffer to stdout using a direct write()
+ * call. It uses a futex for locking to ensure that only one thread can write
+ * to stdout at a time, preventing interleaved output from multiple threads.
+ * It ensures that all bytes are written, handling partial writes and
+ * interruptions.
+ *
+ * @param __G Pointer to the global context containing the output futex.
+ * @param buf Pointer to the buffer containing data to be written.
+ * @param len The length of the buffer in bytes.
+ */
 static inline void write_all_stdout(GlobalContext *__G, const char *buf, size_t len) {
     if (len == 0)
         return;
@@ -1207,6 +1270,18 @@ static inline void write_all_stdout(GlobalContext *__G, const char *buf, size_t 
 
     futex_unlock(&__G->output_futex);
 }
+/**
+ * @brief Write the entire buffer to stdout without locking.
+ *
+ * This function writes the entire buffer to stdout using a direct write()
+ * call. It does not use any locking mechanism, making it suitable for
+ * scenarios where thread safety is not a concern. It ensures that all bytes
+ * are written, handling partial writes and interruptions.
+ *
+ * @param __G Pointer to the global context (unused).
+ * @param buf Pointer to the buffer containing data to be written.
+ * @param len The length of the buffer in bytes.
+ */
 static inline void fast_write_all_stdout(GlobalContext *__G, const char *buf, size_t len) {
     if (len == 0)
         return;
@@ -1495,6 +1570,18 @@ static inline void node_free(GlobalContext *__G, uint32_t idx) {
 #endif
     }
 }
+/**
+ * @brief Free multiple previously allocated QueueNodes back to the global arena in bulk.
+ *
+ * This function returns multiple previously allocated QueueNodes back to the global
+ * arena in a single operation, making them available for future allocations. It uses
+ * atomic operations to ensure thread safety and handles contention by spinning until
+ * the nodes are successfully returned to the free list.
+ *
+ * @param __G Pointer to the global context.
+ * @param indices An array of indices of the QueueNodes to be freed.
+ * @param count The number of QueueNodes to be freed.
+ */
 static inline void node_free_bulk(GlobalContext *__G, const uint32_t *indices, uint32_t count) {
     if (__builtin_expect(count == 0, 0))
         return;
@@ -1522,7 +1609,6 @@ static inline void node_free_bulk(GlobalContext *__G, const uint32_t *indices, u
 #endif
     }
 }
-
 /*╭──────────────────────────────────────────────────────────────╮
   │ MPMC_ENQUEUE                                                 │
   ╰──────────────────────────────────────────────────────────────╯*/
@@ -1573,20 +1659,32 @@ bool mpmc_enqueue(GlobalContext *__G, QueueNode *node, const char *path, size_t 
     atomic_thread_fence(memory_order_release);
     return true;
 }
-
+/**
+ * @brief Enqueue multiple QueueNodes into the MPMC ring buffer in bulk.
+ *
+ * This function attempts to enqueue multiple QueueNodes into the MPMC ring buffer
+ * in a single operation. It uses atomic operations to ensure thread safety and
+ * handles contention by spinning for a limited number of attempts before yielding
+ * the CPU. The function first allocates the required nodes, populates them, and
+ * then reserves the necessary ring slots for publishing.
+ *
+ * @param __G Pointer to the global context.
+ * @param __tl Pointer to the thread-local context containing the nodes to be enqueued.
+ * @return true if all nodes were successfully enqueued, false if there was not enough
+ *         space in the queue or if contention could not be resolved within the spin limit.
+ */
 bool mpmc_bulk_enqueue(GlobalContext *__G, ThreadLocal *__tl) {
     uint32_t count = __tl->stage_idx;
     if (__builtin_expect(count == 0, 0)) {
         return true;
     }
-
     uint32_t allocated_indices[STAGE_NODES];
     // 1. Atomically allocate all 'count' nodes in a single CAS (no rollback loop needed)
     if (__builtin_expect(!node_alloc_bulk(__G, count, allocated_indices), 0)) {
         return false;
     }
-
-    // 2. Populate nodes (purely thread-local writes, zero atomics/branches inside)
+    // 2. Populate nodes (purely thread-local writes, zero atomics/branches
+    // inside)
     for (uint32_t i = 0; i < count; i++) {
         uint32_t idx = allocated_indices[i];
         QueueNode *dst = &__G->queue[idx];
@@ -1624,12 +1722,10 @@ bool mpmc_bulk_enqueue(GlobalContext *__G, ThreadLocal *__tl) {
 bool mpmc_dequeue(GlobalContext *__G, uint32_t *q_pos) {
     uint32_t pos = atomic_load_explicit(&__G->dequeue_pos, memory_order_relaxed);
     int spin_count = 0;
-
     while (true) {
         if (__builtin_expect(atomic_load_explicit(&__G->shut_down, memory_order_relaxed), 0)) {
             return false;
         }
-
         RingSlot *slot = &__G->ring[pos & QUEUE_MASK];
         uint32_t seq = atomic_load_explicit(&slot->sequence, memory_order_acquire);
         intptr_t diff = (intptr_t)seq - (intptr_t)(pos + 1);
@@ -1648,7 +1744,6 @@ bool mpmc_dequeue(GlobalContext *__G, uint32_t *q_pos) {
             spin_count = 0;
             continue;
         }
-
         if (diff < 0) {
             uint32_t active_tasks = atomic_load_explicit(&__G->active_tasks, memory_order_acquire);
             if (__builtin_expect(active_tasks == 0, 0)) {
@@ -2141,49 +2236,52 @@ int print_file(GlobalContext *__G, ThreadLocal *__tl) {
         //  Exclude files not owned by specified user
         if (__builtin_expect(__G->flags & LF_USER, 0)) {
             if (!__tl->sb_cached) {
-                if (stat(__tl->path, __tl->sb) == 0)
+                if (stat(__tl->path, __tl->sb) == 0) {
                     __tl->sb_cached = true;
+                    if (__tl->sb->st_uid != __G->user_id)
+                        break;
+                }
             }
-            if (!__tl->sb_cached || __tl->sb->st_uid != __G->user_id)
-                break;
         }
         if (__builtin_expect(__G->include_perms, 0)) {
-            if (!__tl->sb_cached && stat(__tl->path, __tl->sb) == 0)
+            if (!__tl->sb_cached && stat(__tl->path, __tl->sb) == 0) {
                 __tl->sb_cached = true;
-            if (!__tl->sb_cached)
-                break;
-            if ((__G->include_perms & LF_IRUSR) && !(__tl->sb->st_mode & S_IRUSR))
-                break;
-            else if ((__G->include_perms & LF_IWUSR) &&
-                     !(__tl->sb->st_mode & S_IWUSR))
-                break;
-            else if ((__G->include_perms & LF_IXUSR) &&
-                     !(__tl->sb->st_mode & S_IXUSR))
-                break;
-            else if ((__G->include_perms & LF_ISUID) &&
-                     !(__tl->sb->st_mode & S_ISUID))
-                break;
-            else if ((__G->include_perms & LF_ISGID) &&
-                     !(__tl->sb->st_mode & S_ISGID))
-                break;
+                if ((__G->include_perms & LF_IRUSR) && !(__tl->sb->st_mode & S_IRUSR))
+                    break;
+                else if ((__G->include_perms & LF_IWUSR) &&
+                         !(__tl->sb->st_mode & S_IWUSR))
+                    break;
+                else if ((__G->include_perms & LF_IXUSR) &&
+                         !(__tl->sb->st_mode & S_IXUSR))
+                    break;
+                else if ((__G->include_perms & LF_ISUID) &&
+                         !(__tl->sb->st_mode & S_ISUID))
+                    break;
+                else if ((__G->include_perms & LF_ISGID) &&
+                         !(__tl->sb->st_mode & S_ISGID))
+                    break;
+            }
         }
         if (__builtin_expect(__G->before, 0)) { // Last file modification
-            if (!__tl->sb_cached && stat(__tl->path, __tl->sb) == 0)
+            if (!__tl->sb_cached && stat(__tl->path, __tl->sb) == 0) {
                 __tl->sb_cached = true;
-            if (__tl->sb_cached && __tl->sb->st_mtime > __G->before)
-                break;
+                if (__tl->sb->st_mtime >= __G->before)
+                    break;
+            }
         }
         if (__builtin_expect(__G->after, 0)) { // Last file modification
-            if (!__tl->sb_cached && stat(__tl->path, __tl->sb) == 0)
+            if (!__tl->sb_cached && stat(__tl->path, __tl->sb) == 0) {
                 __tl->sb_cached = true;
-            if (__tl->sb_cached && __tl->sb->st_mtime < __G->after)
-                break;
+                if (__tl->sb->st_mtime <= __G->after)
+                    break;
+            }
         }
         if (__builtin_expect(__G->file_size_min, 0)) {
-            if (!__tl->sb_cached && stat(__tl->path, __tl->sb) == 0)
+            if (!__tl->sb_cached && stat(__tl->path, __tl->sb) == 0) {
                 __tl->sb_cached = true;
-            if (__tl->sb_cached && __tl->sb->st_size < __G->file_size_min)
-                break;
+                if (__tl->sb->st_size <= __G->file_size_min)
+                    break;
+            }
         }
         if (__builtin_expect(__G->only_errors, 0))
             break;
@@ -2614,32 +2712,36 @@ void log_write(const ll_e level, GlobalContext *__G, LogCtx *log_ctx, const char
     }
 }
 /*╭──────────────────────────────────────────────────────────────╮
-  │ MISCELANEOUS                                                 │
+  │ PARSE_LOCAL_DATETIME                                         │
   ╰──────────────────────────────────────────────────────────────╯*/
-/**
- * @brief Parse a local timestamp string into a time_t value.
- *
- * This function takes a string representation of a local timestamp in the format
- * "YYYY-MM-DDTHH:MM:SS" and attempts to parse it into a time_t value. The parsed
- * time is stored in the provided output pointer. If the parsing is successful,
- * the function returns true; otherwise, it returns false.
- *
- * @param s The input string containing the local timestamp to parse.
- * @param out Pointer to a time_t variable where the parsed time will be stored.
- * @return true if parsing was successful, false otherwise.
- */
-bool parse_local_timestamp(const char *s, time_t *out) {
+
+time_t parse_local_date_time(const char *s) {
     struct tm tmv;
     memset(&tmv, 0, sizeof tmv);
     tmv.tm_isdst = -1;
-    if (strptime(s, "%Y-%m-%dT%H:%M:%S", &tmv) == NULL)
-        return false;
-    time_t t = mktime(&tmv);
-    if (t == (time_t)-1)
-        return false;
-    *out = t;
-    return true;
+    char buf[100] = {'\0'};
+    time_t t = 0;
+    if (strptime(s, "%Y-%m-%dT%H:%M:%S", &tmv) == NULL) {
+        if (strptime(s, "%H:%M:%S", &tmv) == NULL) {
+            if (strptime(s, "%Y-%m-%d", &tmv) == NULL) {
+                return false;
+            } else {
+                tmv.tm_hour = 0;
+                tmv.tm_min = 0;
+                tmv.tm_sec = 0;
+            }
+        } else {
+            time_t now = time(NULL);
+            struct tm now_tm;
+            localtime_r(&now, &now_tm);
+            tmv.tm_year = now_tm.tm_year;
+            tmv.tm_mon = now_tm.tm_mon;
+            tmv.tm_mday = now_tm.tm_mday;
+        }
+    }
+    return mktime(&tmv);
 }
+
 /**
  * @brief Format a local timestamp into a string buffer.
  *
@@ -2968,9 +3070,6 @@ bool is_valid_regex(const char *pattern) {
         return true;
     return false;
 }
-/*╭──────────────────────────────────────────────────────────────╮
-  │ DIRCOLORS                                                    │
-  ╰──────────────────────────────────────────────────────────────╯*/
 /*╭──────────────────────────────────────────────────────────────╮
   │ PARSE_DIR_COLORS                                             │
   ╰──────────────────────────────────────────────────────────────╯*/
