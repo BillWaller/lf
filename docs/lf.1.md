@@ -36,34 +36,61 @@ providing a variety of options for customizing the search criteria.
 
 # OPTIONS
 
+A space after short options is optional. For example, -s10M and -s 10M are both valid.
+
+Mandatory or optional arguments to long options are also mandatory or optional
+for any corresponding short options.
+
+lf options are letters or words preceded by a single or double dash, respectively. Some options have arguments, such as:
+
+```bash
+    lf -a 2026-10-08T22:35:00
+```
+
+Letter options without arguments may be ganged together, while option arguments must be followed by a delimiting space. For example, -H -S -R may be specified as:
+
+```bash
+    lf -HSR,
+``` 
+
+If the "o" argument to "H" is specified, it must be followed by a space
+
+```bash
+    lf -Ho -SR
+```   
+
+# OPTIONS
 
 For the purpose of this document, the term date-time will refer to a date, a
-time, or a date and time. The date-time format conforms to local time in the
-ISO 8601 standard, which is:
-
-    YYYY-MM-DDTHH:MM:SS, YYYY-MM-DD, or HH:MM:SS
-
--a list files modified after the specified date-time
-
--b list files modified before the specified date-time
-
-If the date and time are specified, they must be separated by the letter "T".
-The "-" is used to separate year, month, and day, and the ":" is used to separate
-hours, minutes, and seconds.
+time, or a date and time specified in standard ISO 8601 format:
 
 A user may specify only the date, only the time, or both the date and time.
 
-When only the date is specified, it should be entered in the YYYY-MM-DD
-format, in which case, the time will default to 00:00:00.
+```bash
 
-When only the time is specified, it should be entered in the HH:MM:SS
-format, in which case, the date will default to the current date in local time.
+#   YYYY-MM-DDTHH:MM:SS, YYYY-MM-DD, or HH:MM:SS
 
-Examples are:
+    lf -a 2026-10-08T22:35:00
+    lf -a 2026-10-08
+    lf -a 22:35:00
 
-    2026-10-08T22:35:00
-    2026-10-08
-    22:35:00
+```
+
+
+    -a list files modified after the specified date-time
+    -b list files modified before the specified date-time
+
+If the date and time are specified, they should be separated by the letter "T".
+The "-" is used to separate year, month, and day, and the ":" is used to separate
+hours, minutes, and seconds.
+
+AFTER and BEFORE options may be specified in any order. If both options are specified, lf will list files modified after the AFTER date-time and before the BEFORE date-time.
+It is an error to specify a BEFORE date-time that is earlier than the AFTER date-time.
+
+AFTER and BEFORE options may be specified as either short or long options. For example, the following commands are equivalent:
+
+    lf -a 2026-10-08T22:35:00 -b 2026-10-08T22:50:00 /tmp
+    lf --after=2026-10-08T22:35:00 --before=2026-10-08T22:50:00 /tmp
 
 To list all files in the /tmp directory that were modified after 1:35 PM on the
 current date, use the following command:
@@ -74,7 +101,6 @@ To list all files in the /tmp directory that were modified after 1:35 PM on
 October 8, 2026, use the following command:
 
     lf -a 2026-10-08T13:35:00 /tmp
-
 
 To list all files in the /tmp directory that were modified in July, 2026, use
 the following command:
@@ -380,21 +406,15 @@ current directory without the leading "./".
 
 # USAGE TIPS
 
-A space after short options is optional. For example, -s10M and -s 10M are both valid.
-
-Option arguments may be ganged. For example, to list all files, directories, and
-links, you can use -t f -t d -t l or -tfdl.
-
-Mandatory or optional arguments to long options are also mandatory or optional
-for any corresponding short options.
 
 If specified, DIRECTORY is the top-level directory to search.
 REGULAR_EXPRESSION is a properly formatted regular expression for which
 matching files will be listed.
 
-lf does not have an "-exec" option like find. There is a much better option
-available, even if you are using find. That is to pipe the output of lf (or find or fd) through xargs.
+lf does not have an "-exec" option like find. Whether you use find, fd, or lf, there is a much better option. That is to pipe the output of find, fd, or lf through xargs. Benchmarks have demonstrated that using xargs with find is significantly faster and easier to use find's -exec option.
 
+Unlike find, but like fd and lf, xargs is a highly optimized, multi-threaded
+command to execute commands on files found.
 
 The preferred method for executing commands on files found is to pipe the output lf through xargs. For example, to delete all files found, you can use:
 

@@ -13,7 +13,9 @@ reset='[0m'
 IFS="
 "
 for file in $(echo "lf
-lfsort"); do
+lfsort
+lfmp
+libs"); do
     chkexe $file >/dev/null 2>&1
     rc="$?"
     if [ "$rc" = 0 ]; then
@@ -27,6 +29,60 @@ lfsort"); do
             else
                 f1=$found
                 if [ "$f0" -nt "$f1" ]; then
+                    echo
+                    echo $f0 newer than $f1
+                    ans=$(enterchr "May I delete $f1? (Y/N)->")
+                    # echo $ans displays the answer and advances to a new line
+                    # it won't look right if you don't do this
+                    # be sure and test the answer for both upper and lower case
+                    # if that is your intention
+                    echo $ans
+                    if [ "$ans" = "Y" ] || [ "$ans" = "y" ]; then
+                        rm -f $f1
+                    fi
+                    f1=""
+                else
+                    echo $f1 newer than $f0
+                    ans=$(enterchr "May I delete $f0? (Y/N)->")
+                    echo $ans
+                    if [ "$ans" = "Y" ] || [ "$ans" = "y" ]; then
+                        rm -f $f0
+                    fi
+                    f0=$f1
+                    f1=""
+                fi
+            fi
+        done
+
+    fi
+    if [ "$rc" = 1 ]; then
+        echo $file ok
+    fi
+done
+IFS="
+"
+for regex in $(echo '\/lf.1.gz$'); do
+    if [ "$MANPATH" = "" ]; then
+        manpath >/dev/null 2>&1
+    fi
+    if [ "$MANPATH" = "" ]; then
+        echo "manpath not found"
+        exit 1
+    fi
+    ./lfmp $MANPATH '\/lf.1.gz$' >/dev/null 2>&1
+    rc="$?"
+    if [ "$rc" = 0 ]; then
+        echo $red$regex not found$reset
+    fi
+    if [ "$rc" -gt "1" ]; then
+        echo $red$regex duplicates found$reset
+        for found in $(./lfmp $MANPATH $regex); do
+            if [ "$f0" == "" ]; then
+                f0=$found
+            else
+                f1=$found
+                if [ "$f0" -nt "$f1" ]; then
+                    echo
                     echo $f0 newer than $f1
                     ans=$(enterchr "May I delete $f1? (Y/N)->")
                     # echo $ans displays the answer and advances to a new line
@@ -52,6 +108,6 @@ lfsort"); do
         done
     fi
     if [ "$rc" = 1 ]; then
-        echo $file ok
+        echo $regex ok
     fi
 done

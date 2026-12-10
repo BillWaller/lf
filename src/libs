@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# print lib directories from /etc/ld.so.conf and its includes
+read_conf() {
+    for line in $(sed 's/^\s*//
+    s/\#.*$//
+    /^$/d' $1); do
+        if [ "$line" = "include" ]; then
+            f_include=1
+        else
+            if [ "$f_include" = "1" ]; then
+                cat $line
+            else
+                echo $line
+            fi
+        fi
+    done
+}
+libs() {
+    #   for dir in $(read_conf /etc/ld.so.conf); do
+    #       if [ "$path" = "" ]; then
+    #           path=$dir
+    #       else
+    #           path=$path:$dir
+    #       fi
+    #   done
+    #   echo $path
+    for dir in $(ldconfig -v -N -X 2>/dev/null | grep ^/. | sed 's/:.*$//'); do
+        if [ "$path" = "" ]; then
+            path=$dir
+        else
+            path=$path:$dir
+        fi
+    done
+    echo $path
+}
+echo $(libs)
