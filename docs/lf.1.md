@@ -36,15 +36,62 @@ providing a variety of options for customizing the search criteria.
 
 # OPTIONS
 
--a, --after=Modified after YYYY-MM-DDTHH:MM:SS (local time)
 
--b, --before=Modified before YYYY-MM-DDTHH:MM:SS (local time)
+For the purpose of this document, the term date-time will refer to a date, a
+time, or a date and time. The date-time format conforms to local time in the
+ISO 8601 standard, which is:
 
-    Date Time: should be specified in the ISO 8601 standard format. Note that the "T" is a separator between the date and time. If the time is not specified, it defaults to 00:00:00.
+    YYYY-MM-DDTHH:MM:SS, YYYY-MM-DD, or HH:MM:SS
+
+-a list files modified after the specified date-time
+
+-b list files modified before the specified date-time
+
+If the date and time are specified, they must be separated by the letter "T".
+The "-" is used to separate year, month, and day, and the ":" is used to separate
+hours, minutes, and seconds.
+
+A user may specify only the date, only the time, or both the date and time.
+
+When only the date is specified, it should be entered in the YYYY-MM-DD
+format, in which case, the time will default to 00:00:00.
+
+When only the time is specified, it should be entered in the HH:MM:SS
+format, in which case, the date will default to the current date in local time.
+
+Examples are:
+
+    2026-10-08T22:35:00
+    2026-10-08
+    22:35:00
+
+To list all files in the /tmp directory that were modified after 1:35 PM on the
+current date, use the following command:
+
+    lf -a 13:35:00 /tmp
+
+To list all files in the /tmp directory that were modified after 1:35 PM on
+October 8, 2026, use the following command:
+
+    lf -a 2026-10-08T13:35:00 /tmp
+
+
+To list all files in the /tmp directory that were modified in July, 2026, use
+the following command:
+
+    lf /tmp -a 2026-07-01 -b 2026-08-01
 
 -C  --colors
 
-    Use -C to enable colorized output. By default, lf does not use colorized output.
+    Use -C to enable colorized output. By default, lf colorizes output to a terminal device, and does not colorize output to non-terminal devices.
+
+    If you want to embed ANSI SGR color codes in output to a file or pipe, specify
+    -CA.
+
+    If output is to a terminal device, and you don't want colorized output,
+    specify -CN.
+
+    The arguments to the -C option are:
 
     A always use colorized output.
     N never use colorized output
@@ -87,6 +134,28 @@ providing a variety of options for customizing the search criteria.
 
     The regular expression should be a properly formatted regular expression
     for which matching files will be excluded from the results.
+
+-F --when_fast_output
+
+    By default, lf uses fast output when connected to a terminal or file,
+    and disables fast output when connected to pipes or sockets. This option
+    allows the user to override the default behavior.
+
+    Piping fast output to /usr/bin/wc is generally safe and will not result in
+    lost or corrupted output. When piping lf output into /usr/bin/wc, the user may
+    want to use the following command:
+
+    lf -F | /usr/bin/wc
+
+    This typically results in a marginal performance improvement.
+
+    Conversely, wwhen connected to a slow terminal, the user may want
+    to disable fast output to avoid lost or corrupted output.
+
+    lf -FN /tmp
+
+    A - always use fast output, even when connected to a slow terminal or pipe.
+    N - never use fast output, even when connected to a fast terminal or pipe.
 
 -H, --include_hidden Include hidden files
 
@@ -139,7 +208,7 @@ providing a variety of options for customizing the search criteria.
 
 -s, --file_size_min=minimum size
 
-    No Suffix-bytes
+      bytes (no suffix)
 
     K-kilobytes
 
@@ -154,14 +223,17 @@ providing a variety of options for customizing the search criteria.
 
 -S, --sort Sort in Ascending order
 
-    Use -S to sort the results in ascending order. By default, results
-    are not sorted.
+    By default, results are not sorted. Use the -S option to sort the results in
+    ascending order.
 
-    Note: This option invokes the sort command internally. It is likely
-    that the user can obtain better results by piping the output of lf through
+    Example: lf -H -S /tmp
+
+    If the user requires a specialized sort command, ie. specifying a different
+    colating sequence or more threads, the output of lf may be piped through
     a custom sort command tailored to the specific needs of the application.
 
-    Example: lf -H | LC_ALL=C sort --parallel=4 --buffer_size=4G
+    Example: lf -H | LC_ALL="C" sort --parallel=4 --buffer_size=4G
+
 
 -t, --include_types=pcdbflsu
 
@@ -186,14 +258,18 @@ providing a variety of options for customizing the search criteria.
 
 -T, --nthreads=Number of threads to use for searching
 
-    Use -T to specify the number of threads to use for searching. By default,
-    lf queries the operating system for the number of CPU cores and uses
-    about 40% of that value as the number of threads. The optimal number of
-    threads to use depends on the number of files in the directory tree and
-    the speed of the storage device. If you are searching a directory tree
-    with a large number of files, you may want to increase the number of
-    threads. If you are searching a directory tree with a small number of
-    files, you may want to decrease the number of threads.
+    By default, lf queries the operating system to determine the number of
+    threads available and uses a reasonable value, reserving a percentage,
+    typically 40% if the "-S" (sort) option has been specified, or 25%
+    otherwise.
+
+    The user may also specify the number of threads to use with the -T option.
+    For example, if your system has 16 threads available, and you want to use
+    8 threads, you would use -T8. That would leave 8 threads available for
+    other processes. On larger system, the user may want to use a smaller
+    percentage of threads. For example, on a system with 64 threads, the user
+    may want to use only 16 threads, leaving 48 threads available for other
+    processes. That's because there is a point of diminishing returns when using more threads, and the user may want to reserve threads for other processes. The user may also want to use the -T option to limit the number of threads when using lf in a pipeline, thus reserving threads for the downstream commands.
 
 -u, --user=User Name of file owner
 
@@ -211,6 +287,77 @@ providing a variety of options for customizing the search criteria.
 -V, --version
 
     Print program version
+
+## lfmp lf multi-path
+
+lfmp is a shell script that executes lf on each path specified in a colon separated string of paths. The script will be installed in the same directory as lf.
+
+A helper script, libs, is also provided to print the system library search path,
+which it constructs from /etc/ld.so.conf using ldconfig. This script will be installed in the same directory as lf.
+
+* Listing system files:
+
+To list all locations of libcm.so in the system library search path:
+
+```bash
+lfmp $(libs) '\/libcm\.so'
+/home/bill/menuapp/lib64/libcm.so.0.2.9
+/home/bill/menuapp/lib64/libcm.so
+/home/bill/menuapp/lib64/libcm.so.0
+/lib64/libcm.so.0.2.9
+```
+
+* To List all man pages that begin with "view":
+
+    First, check if the MANPATH environment variable is set.
+
+```bash
+    echo MANPATH
+```
+
+If MANPATH is set, use the following command:
+
+```bash
+lfmp "$MANPATH" '\/view.*$'
+```
+
+If MANPATH is not set, use the following command:
+
+```bash
+lfmp "$(manpath)" '\/view.*$'
+```
+
+The output follows:
+
+```bash
+/home/bill/menuapp/man/man1/view.1.gz
+/usr/share/man/de/man1/view.1.gz
+/usr/share/man/da/man1/view.1.gz
+/usr/share/man/ru/man1/view.1.gz
+/usr/share/man/ja/man1/view.1.gz
+/usr/share/man/tr/man1/view.1.gz
+/usr/share/man/fr/man1/view.1.gz
+/usr/share/man/pl/man1/view.1.gz
+/usr/share/man/sv/man1/view.1.gz
+/usr/share/man/it/man1/view.1.gz
+/usr/share/man/man1/view.1.gz
+```
+
+    NOTE: Only the first file listed is C-Menu view's manual page. The remainder are symbolic links to the vim manual page.
+
+    This can be verified with the two following commands:
+
+```bash
+lfmp $PATH '\/view$'
+/home/bill/menuapp/bin/view
+/usr/bin/view
+/bin/view
+```
+
+```bash
+    /bin/view --version | head -1
+    VIM - Vi IMproved 9.2 (2026 Feb 14)
+```
 
 # OUTPUT
 
@@ -245,22 +392,16 @@ If specified, DIRECTORY is the top-level directory to search.
 REGULAR_EXPRESSION is a properly formatted regular expression for which
 matching files will be listed.
 
-Although lf has "-S" and "-R" options for sorting, it is likely that the user
-can obtain better results by passing the output of lf through a custom sort
-command taylored to the specific needs of the application. For example, if you
-want to sort the results in ascending order by file size, you can use the
-following command adjusted for your system:
+lf does not have an "-exec" option like find. There is a much better option
+available, even if you are using find. That is to pipe the output of lf (or find or fd) through xargs.
 
-    Example: lf -H | LC_ALL=C sort --parallel=4 --buffer_size=4G
 
-lf does not have an "-exec" option like find. The preferred method for executing
-commands on files found is to pipe the output lf through xargs. For example, to
-delete all files found, you can use:
+The preferred method for executing commands on files found is to pipe the output lf through xargs. For example, to delete all files found, you can use:
 
     lf -r '.*\.tmp$' | xargs rm -f
 
-USE EXTREME CAUTION when using xargs with commands that modify or delete files. Always
-verify the output of lf before executing any commands that modify or delete files.
+CAUTION: Using xargs with commands that modify or delete files must be done with
+great care. Always verify the output of lf before executing any commands that modify or delete files.
 
 xargs is a standard unix command that reads items from standard input and
 executes a command with those items as arguments. xargs is a powerful and highly
@@ -268,11 +409,8 @@ optimized tool for processing large numbers of files. xargs may also be used
 with find and lf. In fact, we found that passing the output of find through xargs
 was significantly faster than using the exec option of find.
 
-Hint:  You may want to use the -Tn option to limit the number of threads when using lf in a pipeline, thus reserving threads for the downstream commands.
-
-If you are replacing find with lf in a script, you should consider that lf omits
-hidden files and directories by default. Use the "-H" option to include hidden files and directories. Both lf and fd omit the top-level base path from the output, don't prefix file paths, and indicate directories by appending "/".
-
+SUBTLE DIFFERENCES BETWEEN FIND, FD, AND LF: If you are replacing find with lf or
+fd in a script, you should be aware that lf and fd omit hidden files and directories by default. You must use the "-H" option with either lf or fd to include hidden files and directories. Also, both lf and fd omit the top-level base path from the output, don't prefix file paths with "./", and indicate directories by appending a "/".
 
 # EXAMPLES
 
@@ -374,65 +512,6 @@ Compare number of files found in the current working directory by find, fd, and 
     Note: Subtract 1 from the count reported by find as it includes the top-level
     base path. fd and lf exclude the top-level base path as it would be tautological.
 
-* Listing system files:
-
-    lfmp is a shell script that executes lf on each path specified in a colon
-    separated string of paths. The script will be installed in the same directory as
-    lf. 
-
-    libs is a shell script that prints the system library search path. The script will be installed in the same directory as lf.
-
-* lfmp (multi-path) is a shell script that executes lf on each path specified in
-  a colon separated string of paths. 
-
-To list all locations of libcm.so in the system library search path:
-
-```bash
-lfmp $(libs) '\/libcm\.so'
-/home/bill/menuapp/lib64/libcm.so.0.2.9
-/home/bill/menuapp/lib64/libcm.so
-/home/bill/menuapp/lib64/libcm.so.0
-/lib64/libcm.so.0.2.9
-```
-
-* To List all man pages that begin with "view" in MANPATH.
-
-    First, use manpath to set the MANPATH environment variable.
-
-```bash
-    manpath >/dev/null 2>&1
-```
-
-```bash
-lfmp $MANPATH '\/view.*$'
-/home/bill/menuapp/man/man1/view.1.gz
-/usr/share/man/de/man1/view.1.gz
-/usr/share/man/da/man1/view.1.gz
-/usr/share/man/ru/man1/view.1.gz
-/usr/share/man/ja/man1/view.1.gz
-/usr/share/man/tr/man1/view.1.gz
-/usr/share/man/fr/man1/view.1.gz
-/usr/share/man/pl/man1/view.1.gz
-/usr/share/man/sv/man1/view.1.gz
-/usr/share/man/it/man1/view.1.gz
-/usr/share/man/man1/view.1.gz
-```
-
-    NOTE: Only the first file listed is C-Menu view's manual page. The remainder are symbolic links to the vim manual page.
-
-    This can be verified with the two following commands:
-
-```bash
-lfmp $PATH '\/view$'
-/home/bill/menuapp/bin/view
-/usr/bin/view
-/bin/view
-```
-
-```bash
-    /bin/view --version | head -1
-    VIM - Vi IMproved 9.2 (2026 Feb 14)
-```
 
 # TROUBLESHOOTING
 

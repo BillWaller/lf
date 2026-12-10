@@ -6,19 +6,32 @@
 
 ### find (GNU findutils) version 4.11.0
 
-Considered to be the Gold standard of file finders. It is the most widely used and has been around for decades. It is very reliable and is the most feature rich of the three file finders. I have used find since the 1980s, and it has served me well.
+Considered to be the Gold standard, Find It is the most widely used file finder. It is rock-solid reliable and the most feature rich of the three file finders. For a single-threaded application, it is surprisingly fast. It's command line syntax can be complicated and somewhat unwieldy, especially for new users.
 
 ### fd version 10.5.0
 
-A modern and capable alternative to find. It is written in Rust and is designed to be fast and user-friendly. It has a simpler syntax and is easier to use than find. fd is renowned for its incredible speed, making it a popular choice for developers and system administrators who understand the time value of compute. I have also used fd for years and it too has served me well.
+A modern and capable alternative to find, fd is written in Rust and is designed to be fast and user-friendly. It has a simpler syntax and is easier to use than find. Renowned for its incredible speed, fd is a popular choice for developers and system administrators who appreciate the time value of compute.
 
 ### lf version 0.3.3
 
-lf is a new and modern file finder that has a simple, user-friendly syntax and an incredibly rich feature set. It can be used as a drop-in replacement for find and fd, and it is compatible with both, probably borrowing more from fd than find. Nearing the absolute limits of the machine, lf is ten times faster than find and three times faster than fd, lf is hands-down the fastest file finder on the planet.
+lf is a new file finder with a user-friendly command line syntax and rich feature set. fd can be used as a drop-in replacement for find and fd, Nearing the absolute limits of the machine, lf is ten times faster than find and three times faster than fd. lf is, hands-down, the fastest file finder on the planet.
+
+------------------------------------------------
  
 ### How can lf be so fast?
 
-Since people ask, here are some brief and hopefully not too boring highlights of the lf design that make it so fast: lf uses lock-free atomics and spin-locks to mitigate thread contention and a lock-free Treiber stack to recycle free nodes. lf eliminates slow mallocs by managing its own memory with arenas, while also eliminating the traditional method of copying data into user buffers. Instead, lf achieves zero-copy access by leveraging the Kernel's demand paged virtual memory. If you want to know more, the code is open source and available to download on Github. Now for the fun part.
+Some of the optimizations that make lf so fast:
+
+* Vyukov lock-free MPMC ring buffer
+* Atomic Compare and Switch (CAS) logic
+* Spin-locks with exponential backoff
+* Thread local staging and bulk enqueueing
+* Lock-free Treiber stack recycles free nodes
+* Demand paged virtual Arena memory management
+* Thread local memory pools
+* Branch prediction and CPU cache optimization
+
+------------------------------------------------
 
 ## Benchmark Comparison
 
@@ -30,19 +43,9 @@ Since people ask, here are some brief and hopefully not too boring highlights of
 | lf -F -H /home/bill   | 70           | 1038 | 62,348 | 998    | 451,126 |
 
 
-
-| Binary | Size in Bytes | Notes    |
-| ------ | ------------- | -------- |
-| find   | 221,480       | stripped |
-| fd     | 3,644,336     | stripped |
-| lf     | 75,456        | stripped |
-
-
 ------------------------------------------------
 
 ## Benchmark Details
-
-------------------------------------------------
 
 ### find /home/bill
 
@@ -66,6 +69,43 @@ expected 451126 files, found 451126 files
 0inputs+0outputs (0major+13412minor)pagefaults 0swaps
 expected 451126 files, found 451126 files
 
+------------------------------------------------
+
+## Benchmark Notes
+
+1. find counts the root directory as a file, while fd and lf do not. This
+accounts for the one-file difference in the file counts. This is not necessarily
+an error. Just subtract 1 from the find count to get an accurate result.
+1. By default, fd ignores errors, while find and lf report errors to stderr so that they do not get mixed in with normal output on stdout. A permission denied error, for example,  means that the user running the command does not have permission to access the directory. This is helpful information for the user, as it indicates that there may be files in that directory that are not being counted.
+
+## Comparative Executable Sizes
+
+
+| Binary | Size in Bytes | Notes    |
+| ------ | ------------- | -------- |
+| find   | 221,480       | stripped |
+| fd     | 3,644,336     | stripped |
+| lf     | 75,456        | stripped |
+
+
+### Find
+
+The find executable is more than three times the size of lf. That is neither
+objectionable nor surprising, given the incredibly generous feature set of find.
+
+### fd
+
+Notice that the fd executable is roughly 60 times that of lf. That is a significant difference in size, ~and it is a testament to the efficiency of the lf implementation~ \[sic\]. I had to strike the second part of that sentence because someone might not realize that it was tongue-in-cheek. However, the first part of that sentence is true. The size differential here has little to do with coding efficiency. It's simply because fd was written in Rust and lf was written in C.
+
+Don't get me wrong. I read the Rust book and worked all of the Rustlings exercises more than once. I have written several programs from scratch in Rust. Rust is a great language, but in its present state, it is not ideal for low-level system engineering applications such as file finders. One needs only to extrapolate the size of a Linux Kernel written in Rust to see that.
+
+## lf Help
+
+The following is the output of the lf help command in C-Menu View:
+
+```bash
+    lf --help
+```
 
 ![lf help Screenshot](screenshots/lf.help.png)
 
@@ -73,26 +113,6 @@ expected 451126 files, found 451126 files
 ## What Does lf Stand For?
 
 Some have suggested that lf stands for "lightweight finder", "lightning fast file finder", or "list files", while others have suggested that the name is derived from the "lock-free" structures that compose its memory model. The name is not an acronym, but rather a play on words. It is pronounced "el-eff", and it is a nod to the fact that lf is a file finder that is fast, efficient, and easy to use.
-
-
-#### Executable Size - find vs lf
-
-The find executable is more than three times the size of lf. That is not
-surprising, given the incredibly generous feature set of find and the era in
-which it was written.
-
-fd is more than 60 times the size of lf. That is a significant difference in size, ~and it is a testament to the efficiency of the lf implementation~ [sic]. [snicker] I had to strike that because someone might not realize it was tongue-in-cheek, though the first part of that line is true. It's not how well the code is written, but rather that fd is written in Rust, while lf was written in C. Can you imagine how large the Lunux Kernel would be if it were written in Rust?
-
-Don't get me wrong. I like Rust a lot. I have been using it for a while, and I think it is a great language. But, I have to agree with Linus. The Rust compiler is not as efficient as the C compiler, and that is reflected in the size of the executables.
-
-### Notes
-
-NOTE 1: find counts the root directory as a file, while fd and lf do not. This
-accounts for the one-file difference in the file counts. This is not necessarily
-an error. Just subtract 1 from the find count to get an accurate result.
-
-NOTE 2: By default, fd ignores errors, while find and lf report errors to stderr so that they do not get mixed in with normal output on stdout. A permission denied error, for example,  means that the user running the command does not have permission to access the directory. This is helpful information for the user, as it indicates that there may be files in that directory that are not being counted.
-
 
 ## Building lf
 
@@ -200,7 +220,7 @@ a pick window previews each file in a separate window as you move the selector b
 
 ![lf with pick](screenshots/View_Photos.png)
 
-## For Advanced Developers of lf
+## For Advanced Developers
 
 - To build a Debug variant, toggle the build flag: 
 
@@ -210,11 +230,11 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 ---
 
-## lf Memory and Thread Safety
+### lf Memory and Thread Safety
 
 If you want to contribute code to lf, you must certify that your patches have been applied to the appropriate lf branch, and that you have successfully tested the merged code with -fsanitize=thread and -fsanitize=address. This is to ensure that the code is free of memory leaks and race conditions.
 
-## -fsanitize=thread and -fsanitize=address
+### -fsanitize=thread and -fsanitize=address
 
 The gold standard for determining if a C program has concurrency conflicts is to run the code after compilation with -fsanitize=thread and -fsanitize=address, as these tools are aware of compiler and runtime internals.
 
