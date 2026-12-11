@@ -177,7 +177,7 @@ A simple lf command on a small subdirectory.
 -S  Sort alphabetically
 
 ```bash
-    lf -CA -S work
+    lf -C -S work
 ```
 
 ![lf Screenshot](screenshots/lf_dircolors.png)
