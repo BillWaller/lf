@@ -16,67 +16,74 @@ A modern and capable alternative to find, fd is written in Rust and is designed 
 
 lf is a new file finder with a user-friendly command line syntax and rich feature set. fd can be used as a drop-in replacement for find and fd. Nearing the absolute limits of the machine, lf is ten times faster than find and three times faster than fd. lf is, hands-down, the fastest file finder on the planet.
 
-------------------------------------------------
- 
-### How can lf be so fast?
-
-Some of the optimizations that make lf so fast:
-
-* Vyukov lock-free MPMC ring buffer
-* Atomic Compare and Switch (CAS) logic
-* Spin-locks with exponential backoff
-* Thread local staging and bulk enqueueing
-* Lock-free Treiber stack recycles free nodes
-* Demand paged virtual Arena memory management
-* Thread local memory pools
-* Branch prediction and CPU cache optimization
-
-------------------------------------------------
-
-## Benchmark Comparison
+## Benchmark Comparison - Set A
 
 
-| Command               | Milliseconds | CPU% | Memory | Faults | Files   |
-| --------------------- | ------------ | ---- | ------ | ------ | ------- |
-| find /home/bill       | 860          | 99   | 35,108 | 12,116 | 451,127 |
-| fd . -H -I /home/bill | 280          | 567  | 46,828 | 13,412 | 451,126 |
-| lf -F -H /home/bill   | 70           | 1038 | 62,348 | 998    | 451,126 |
+| Run | Command               | Centiseconds | CPU% | Memory | Faults | Files   |
+| --- | --------------------- | ------------ | ---- | ------ | ------ | ------- |
+| A1  | find /home/bill       | 86           | 99   | 35,108 | 12,116 | 451,127 |
+| A3  | fd . -H -I /home/bill | 28           | 567  | 46,828 | 13,412 | 451,126 |
+| A2  | lf -F -H /home/bill   | 7            | 1038 | 62,348 | 998    | 451,126 |
 
 
-------------------------------------------------
-
-## Benchmark Details
-
-### find /home/bill
+### A1 - find /home/bill
 
 0.40user 0.45system 0:00.86elapsed 99%CPU (0avgtext+0avgdata 35108maxresident)k
 0inputs+0outputs (0major+12116minor)pagefaults 0swaps
 found 451127 files
 
-------------------------------------------------
-
-### ./lf -F -H /home/bill
+### A2 - ./lf -F -H /home/bill
 
 0.19user 0.59system 0:00.07elapsed 1038%CPU (0avgtext+0avgdata 62348maxresident)k
 0inputs+0outputs (0major+998minor)pagefaults 0swaps
 expected 451126 files, found 451126 files
 
-------------------------------------------------
-
-### fd . -H -I /home/bill
+### A3 - fd . -H -I /home/bill
 
 0.93user 0.67system 0:00.28elapsed 567%CPU (0avgtext+0avgdata 46828maxresident)k
 0inputs+0outputs (0major+13412minor)pagefaults 0swaps
 expected 451126 files, found 451126 files
 
-------------------------------------------------
+## Benchmark Comparison - Set B
 
-## Benchmark Notes
+This second set demonstrates the variability that should be expected when running
+benchmarks on a multi-tasking operating system. The results are similar to the first set, but the times are slightly different. This is due to the fact that the operating system is running other processes in the background, which can affect performance measurement.
+
+
+| Run | Command               | Centiseconds | CPU% | Memory | Faults | Files   |
+| --- | --------------------- | ------------ | ---- | ------ | ------ | ------- |
+| B1  | find /home/bill       | 75          | 99   | 35,244 | 12,231 | 456,485 |
+| B3  | fd . -H -I /home/bill | 24          | 582  | 50,404 | 12,931 | 456,484 |
+| B2  | lf -F -H /home/bill   | 6           | 1028 | 62,472 | 966    | 456,484 |
+
+
+### B1 - find /home/bill
+
+0.34user 0.40system 0:00.75elapsed 99%CPU (0avgtext+0avgdata 35244maxresident)k
+0inputs+0outputs (0major+12231minor)pagefaults 0swaps
+found 456485 files
+
+### B2 - ./lf -F -H /home/bill
+
+0.17user 0.53system 0:00.06elapsed 1028%CPU (0avgtext+0avgdata 62472maxresident)k
+0inputs+0outputs (0major+966minor)pagefaults 0swaps
+expected 456484 files, found 456484 files
+
+### B3 - fd . -H -I /home/bill
+
+0.80user 0.59system 0:00.24elapsed 582%CPU (0avgtext+0avgdata 50404maxresident)k
+0inputs+0outputs (0major+12931minor)pagefaults 0swaps
+expected 456484 files, found 456484 files
+
+## Benchmark Notes and Disclaimer
 
 1. find counts the root directory as a file, while fd and lf do not. This
 accounts for the one-file difference in the file counts. This is not necessarily
 an error. Just subtract 1 from the find count to get an accurate result.
 1. By default, fd ignores errors, while find and lf report errors to stderr so that they do not get mixed in with normal output on stdout. A permission denied error, for example,  means that the user running the command does not have permission to access the directory. This is helpful information for the user, as it indicates that there may be files in that directory that are not being counted.
+1. We now use centiseconds (hundredths of a second) as the unit of time measurement for the benchmarks. That's because we used /bin/time, which reports elapsed time in centiseconds. In earlier benchmarks, we used milliseconds because centiseconds sounds odd, but we concluded that sounding odd was better than implying more precision than we actually had.
+1. fd was run after lf, just in case there was some caching effect, but
+it didn't seem to make much difference.
 
 ## Comparative Executable Sizes
 
@@ -99,6 +106,21 @@ Notice that the fd executable is roughly 60 times that of lf. That is a signific
 
 Don't get me wrong. I read the Rust book and worked all of the Rustlings exercises more than once. I have written several programs from scratch in Rust. Rust is a great language, but in its present state, it is not ideal for low-level system engineering applications such as file finders. One needs only to extrapolate the size of a Linux Kernel written in Rust to see that.
 
+------------------------------------------------
+ 
+### How can lf be so fast?
+
+Some of the optimizations that make lf so fast:
+
+* Vyukov lock-free MPMC ring buffer
+* Atomic Compare and Switch (CAS) logic
+* Spin-locks with exponential backoff
+* Thread local staging and bulk enqueueing
+* Lock-free Treiber stack recycles free nodes
+* Demand paged virtual Arena memory management
+* Thread local memory pools
+* Branch prediction and CPU cache optimization
+
 ## lf Help
 
 The following is the output of the lf help command in C-Menu View:
@@ -115,8 +137,6 @@ The following is the output of the lf help command in C-Menu View:
 Some have suggested that lf stands for "lightweight finder", "lightning fast file finder", or "list files", while others have suggested that the name is derived from the "lock-free" structures that compose its memory model. The name is not an acronym, but rather a play on words. It is pronounced "el-eff", and it is a nod to the fact that lf is a file finder that is fast, efficient, and easy to use.
 
 ## Building lf
-
----
 
 Initial build:
 
@@ -228,7 +248,6 @@ a pick window previews each file in a separate window as you move the selector b
 cmake -B build -DCMAKE_BUILD_TYPE=Debug
 ```
 
----
 
 ### lf Memory and Thread Safety
 
