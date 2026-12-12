@@ -1,3 +1,6 @@
+// lf.h
+// Bill Waller 2026
+// tvx753bwlf
 #pragma once
 #ifdef __cplusplus
 extern "C" {
@@ -17,6 +20,8 @@ extern "C" {
 #include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
 #include <sys/types.h>
 #include <time.h>
 #include <unistd.h>
@@ -46,7 +51,7 @@ extern "C" {
 #define MAX_LOG_REC_LEN 1024
 #define MAX_LOG_SIZE (1 << 17)
 #define QUEUE_MASK (QUEUE_NODES - 1)
-#define OUTPUT_BUF_SIZE (32 * MAX_PATH_LEN)
+#define OUTPUT_BUF_SIZE (1 << 17)
 // #define DEBUG_CHILD_STAGING
 
 #if defined(__has_c_attribute)
@@ -78,9 +83,9 @@ extern "C" {
 #define bindtextdomain(Package, Directory)
 #endif
 
-// ---------------------------------------------------------------
-// Logging
-// ---------------------------------------------------------------
+/*╭──────────────────────────────────────────────────────────────╮
+  │ LOGGING                                                      │
+  ╰──────────────────────────────────────────────────────────────╯*/
 #define ANSI_RESET "\033[0m"
 #define AS_STRINGS(NAME) #NAME,
 #define AS_ENUM(NAME) NAME,
@@ -146,7 +151,13 @@ typedef struct {
     char time_buf[MAX_TIMESTAMP_LEN];
     char record[MAX_LOG_REC_LEN];
 } LogCtx;
-
+enum {
+    OT_NOT_DETERMINED,
+    OT_TERMINAL,
+    OT_REG,
+    OT_PIPE,
+    OT_SOCK,
+} OutputType;
 // HELPER MACROS
 #define max(a, b)               \
     ({                          \
@@ -196,9 +207,9 @@ typedef struct {
     if (c >= 'A' && c <= 'Z') \
     c += ' '
 
-// ---------------------------------------------------------------
-// DIRECTORY DATA
-// ---------------------------------------------------------------
+/*╭──────────────────────────────────────────────────────────────╮
+  │ DIRECTORY DATA                                               │
+  ╰──────────────────────────────────────────────────────────────╯*/
 struct linux_dirent64 {
     unsigned long long d_ino; /* 64-bit inode number */
     long long d_off;          /* 64-bit offset to next structure */
@@ -287,9 +298,9 @@ typedef enum {
         }                                                    \
     }
 
-// ---------------------------------------------------------------
-// QUEUE STRUCTURES
-// ---------------------------------------------------------------
+/*╭──────────────────────────────────────────────────────────────╮
+  │ QUEUE STRUCTURES                                             │
+  ╰──────────────────────────────────────────────────────────────╯*/
 #define NO_PARENT UINT32_MAX
 /**
  * @brief QueueNode structure for representing a directory node in the queue.
@@ -351,9 +362,9 @@ typedef struct {
     uint32_t node_idx;
 } RingSlot;
 
-// ---------------------------------------------------------------
-// OUTPUT BUFFER
-// ---------------------------------------------------------------
+/*╭──────────────────────────────────────────────────────────────╮
+  │ OUTPUT BUFFER                                                │
+  ╰──────────────────────────────────────────────────────────────╯*/
 /**
  * @brief OutputBuffer structure for managing output data.
  *
@@ -365,10 +376,49 @@ typedef struct {
     size_t len;
     char data[OUTPUT_BUF_SIZE];
 } OutputBuffer;
+/*╭──────────────────────────────────────────────────────────────╮
+  │ DIRCOLORS                                                    │
+  ╰──────────────────────────────────────────────────────────────╯*/
 
-// ---------------------------------------------------------------
-// THREAD LOCAL
-// ---------------------------------------------------------------
+#define EXT_MAP_CAP 512 // Power of 2; ~120 standard LS_COLORS entries give <25% load factor
+
+typedef struct {
+    const char *ext;  // Points into dc->raw_buf (e.g., ".tar", ".gz"), or nullptr if empty
+    const char *code; // Points into dc->raw_buf (e.g., "01;31")
+    uint32_t hash;
+    size_t ext_len;
+    union {
+        uint64_t inline_ext;
+        char inline_str[8];
+    };
+} ExtSlot;
+
+typedef struct {
+    ExtSlot slots[EXT_MAP_CAP];
+} ExtColorMap;
+
+typedef enum { GLOB_EXACT,
+               GLOB_SUFFIX,
+               GLOB_FNMATCH } GlobKind;
+
+typedef struct {
+    const char *pattern; // for GLOB_SUFFIX, points past '*' (e.g. "~")
+    const char *code;
+    uint16_t len;
+    GlobKind kind;
+} ColorRule;
+
+typedef struct {
+    const char *rs, *fi, *di, *ln, *or_code, *pi, *so, *bd, *cd, *ex, *su, *sg, *tw, *ow, *st;
+    ColorRule *globs;
+    size_t glob_count;
+    char *raw_buf;
+    ExtColorMap ext_map;
+} DirColors;
+
+/*╭──────────────────────────────────────────────────────────────╮
+  │ THREAD LOCAL                                                 │
+  ╰──────────────────────────────────────────────────────────────╯*/
 /**
  * @brief ThreadLocal structure for managing thread-local data.
  *
@@ -413,20 +463,24 @@ typedef struct {
     char *d_name;
     uint32_t d_name_len;
     char parent_path[MAX_PATH_LEN];
+    char tmp_name[NAME_MAX];
+    bool ext_uppercase;
     uint32_t parent_path_len;
     char *path;
     uint32_t path_len;
-    bool use_color;
-    struct stat *cached_sb;
-    bool stat_cached;
+    int dir_fd;
+    const char *dir_code;
+    size_t dir_code_len;
+    bool f_colors;
+    struct stat *sb;
+    bool sb_cached;
     unsigned char effective_type;
     char *dir_buf;
     LogCtx log_ctx;
 } ThreadLocal;
-
-// ---------------------------------------------------------------
-// GLOBAL LF CONTEXT
-// ---------------------------------------------------------------
+/*╭──────────────────────────────────────────────────────────────╮
+  │ GLOBAL CONTEXT                                               │
+  ╰──────────────────────────────────────────────────────────────╯*/
 /**
  * @brief GlobalContext structure for managing global state.
  *
@@ -438,18 +492,6 @@ typedef struct {
  * error handling, and timestamp management.
  */
 typedef struct {
-    char *pattern;
-    char *code;
-} ColorRule;
-
-typedef struct {
-    const char *rs, *fi, *di, *ln, *or_code, *pi, *so, *bd, *cd, *ex, *su, *sg, *tw, *ow, *st;
-    ColorRule *globs;
-    size_t glob_count;
-    char *raw_buf;
-} DirColors;
-
-typedef struct {
     void *arena;
     alignas(64) char *path_data;
     alignas(64) _Atomic uint32_t path_offset;
@@ -459,27 +501,16 @@ typedef struct {
     alignas(64) _Atomic uint32_t thread_id;
     alignas(64) _Atomic uint32_t enqueue_pos;
     alignas(64) _Atomic uint32_t dequeue_pos;
-    /**
-     * @brief Ring buffer for managing queue slots.
-     *
-     * This array represents a ring buffer used for managing queue slots. Each slot
-     * contains information about the sequence number and the index of the node in
-     * the queue. The size of the array is defined by QUEUE_NODES, and it is aligned
-     * to 64 bytes for efficient memory access.
-     */
-    alignas(64) RingSlot ring[QUEUE_NODES];
-    alignas(64) _Atomic uint64_t free_head;
-    /**
-     * @brief Pointer to the queue of directory nodes.
-     *
-     * This pointer points to the queue of directory nodes. Each node in the queue
-     * represents a directory and contains information about its parent index, depth,
-     * device ID, inode number, name, and other relevant details. The queue is aligned
-     * to 64 bytes for efficient memory access.
-     */
-    alignas(64) QueueNode *queue;
     alignas(64) _Atomic uint32_t work_epoch;
     alignas(64) _Atomic uint32_t waiting_workers;
+    alignas(64) RingSlot ring[QUEUE_NODES];
+    alignas(64) _Atomic uint64_t free_head;
+    alignas(64) _Atomic uint32_t output_futex;
+    alignas(64) QueueNode *queue;
+    //  } GlobalSharedContext;
+    //  // Above to be separated into GlobalSharedContext
+    //  // GlobalContext is read-only for threads
+    //  typedef struct {
     size_t arena_bytes;
     size_t queue_bytes;
     size_t path_bytes;
@@ -487,7 +518,8 @@ typedef struct {
     _Atomic size_t error_count;
     _Atomic size_t log_error_count;
     pthread_t *threads;
-    unsigned int nthreads;
+    int nthreads;
+    int rthreads;
     long start;
     uintmax_t user_id;
     char *user_name;
@@ -508,6 +540,8 @@ typedef struct {
     int reg_flags;
     char base_path[MAX_PATH_LEN];
     DirColors dc;
+    const char *dir_code;
+    size_t dir_code_len;
     char *re;
     char *ere;
     char *sbuffer;
@@ -516,10 +550,14 @@ typedef struct {
     unsigned char include_perms;
     unsigned char include_types;
     unsigned char suppress_types;
+    int output_type;
+    char when_fast_output;
+    bool fast_output;
     char log_record[MAX_LOG_RECORD_LEN];
+    bool f_report_nthreads;
     bool f_logging;
-    bool use_color;
-    char colors;
+    bool f_colors;
+    char when_colors;
     bool unlink;
     bool xdev;
     bool depth_first;
@@ -548,9 +586,9 @@ typedef struct {
                 name);                                                            \
     }
 
-// ---------------------------------------------------------------
-// MEMORY USAGE STATISTICS
-// ---------------------------------------------------------------
+/*╭──────────────────────────────────────────────────────────────╮
+  │ MEMORY USAGE STATISTICS                                      │
+  ╰──────────────────────────────────────────────────────────────╯*/
 typedef struct {
     uintptr_t stack_max;
     uintptr_t stack_base;
@@ -560,9 +598,9 @@ typedef struct {
     long stack_used;
 } MemMetrics;
 
-// ---------------------------------------------------------------
-// MISCELANEOUS
-// ---------------------------------------------------------------
+/*╭──────────────────────────────────────────────────────────────╮
+  │ MISCELANEOUS                                                 │
+  ╰──────────────────────────────────────────────────────────────╯*/
 typedef enum {
     TS_SUCCESS = 0,
     TS_ERROR = 1,
@@ -570,9 +608,9 @@ typedef enum {
     TS_MATCH_PLUS_ERROR = 3,
 } TerminationStatus;
 
-// ---------------------------------------------------------------
-// FUNCTION PROTOTYPES
-// ---------------------------------------------------------------
+/*╭──────────────────────────────────────────────────────────────╮
+  │ FUNCTION PROTOTYPES                                          │
+  ╰──────────────────────────────────────────────────────────────╯*/
 unsigned long a_to_ul(const char *);
 int a_toi(char *, bool *);
 bool is_symlink_to_dir(const char *);
@@ -595,7 +633,7 @@ void coders_timestamp(LogCtx *log_ctx);
 void initialize_timer(GlobalContext *__G, LogCtx *log_ctx);
 void initialize_thread_timer(GlobalContext *__G, LogCtx *log_ctx);
 void debug_out(GlobalContext *__G, int, char **);
-bool init_lf(GlobalContext *__G, int, char **);
+bool run_lf(GlobalContext *__G, int, char **);
 int sort_lf_output(GlobalContext *__G, int, char **);
 void *worker(void *arg);
 void *finder(GlobalContext *__G, ThreadLocal *__tl);
@@ -616,7 +654,7 @@ char *path_data_init(GlobalContext *__G, LogCtx *log_ctx);
 void path_data_destroy(GlobalContext *__G);
 size_t flush_ch(GlobalContext *__G, ThreadLocal *__tl);
 void iso8601_timestamp(GlobalContext *__G, LogCtx *log_ctx);
-bool parse_local_timestamp(const char *s, time_t *out);
+time_t parse_local_date_time(const char *s);
 char *format_local_timestamp(time_t t, char *buf, size_t n);
 bool expand_tilde(char *str, uint path_maxlen);
 char *rep_substring(const char *org_s, const char *tgt_s, const char *rep_s);
@@ -631,12 +669,23 @@ bool is_directory(const char *path);
 bool is_valid_regex(const char *pattern);
 void build_path(ThreadLocal *__tl, char *file_name);
 void flush_stage_buffer(GlobalContext *__G, ThreadLocal *__tl);
-static void parse_ls_colors(DirColors *dc);
-static const char *lookup_color(const DirColors *dc, const char *path, const char *name);
 
-// ---------------------------------------------------------------
-// LOGGING
-// ---------------------------------------------------------------
+/*╭──────────────────────────────────────────────────────────────╮
+  │ DIRCOLORS                                                    │
+  ╰──────────────────────────────────────────────────────────────╯*/
+
+static const char *lookup_entry_color(const DirColors *dc, ThreadLocal *__tl, unsigned char d_type);
+static const char *color_from_stat(ThreadLocal *__tl, const DirColors *dc, bool check_broken_link);
+static inline const char *lookup_ext_color(ThreadLocal *__tl, const DirColors *dc, char *name, size_t name_len);
+static void parse_ls_colors(DirColors *dc);
+static inline uint32_t fnv1a_hash(const char *s, size_t len);
+static void ext_map_insert(ExtColorMap *map, const char *ext, size_t ext_len, const char *code);
+static inline const char *ext_map_find(const ExtColorMap *map, char *ext, size_t ext_len);
+static inline bool is_simple_ext_rule(const char *key, const char **out_ext, size_t *out_len);
+
+/*╭──────────────────────────────────────────────────────────────╮
+  │ LOGGING                                                      │
+  ╰──────────────────────────────────────────────────────────────╯*/
 void log_open(GlobalContext *__G, LogCtx *log_ctx, size_t thread_id);
 void log_close(LogCtx *log_ctx);
 ATTR_FORMAT(printf, 7, 8)
