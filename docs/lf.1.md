@@ -34,7 +34,7 @@ significant performance improvements when searching large directory trees.
 lf is easy to use, with a simple and intuitive command-line interface,
 providing a variety of options for customizing the search criteria.
 
-# OPTIONS
+# HOW TO USE OPTIONS
 
 A space after short options is optional. For example, -s10M and -s 10M are both valid.
 
@@ -59,9 +59,71 @@ If the "o" argument to "H" is specified, it must be followed by a space
     lf -Ho -SR
 ```   
 
-# OPTIONS
+# GENERAL OPTIONS
 
-For the purpose of this document, the term date-time will refer to a date, a
+-C  --colors
+
+    Use -C to enable colorized output. By default, lf colorizes output to a terminal device, and does not colorize output to non-terminal devices.
+
+    If you want to embed ANSI SGR color codes in output to a file or pipe, specify
+    -CA.
+
+    If output is to a terminal device, and you don't want colorized output,
+    specify -CN.
+
+    The arguments to the -C option are:
+
+    A always use colorized output.
+    N never use colorized output
+    T use colorized output only when output is to a terminal (default)
+
+-c --count
+
+    Use -c to count the number of files that match the specified criteria.
+
+-F --fast_output
+
+    By default, lf uses fast output when connected to a terminal or file,
+    and disables fast output when connected to pipes or sockets. This option
+    allows the user to override the default behavior.
+
+    Piping fast output to /usr/bin/wc is generally safe and will not result in
+    lost or corrupted output. When piping lf output into /usr/bin/wc, the user may
+    want to use the following command:
+
+    lf -F | /usr/bin/wc
+
+    This typically results in a marginal performance improvement.
+
+    Conversely, wwhen connected to a slow terminal, the user may want
+    to disable fast output to avoid lost or corrupted output.
+
+    lf -FN /tmp
+
+    A - always use fast output, even when connected to a slow terminal or pipe.
+    N - never use fast output, even when connected to a fast terminal or pipe.
+
+-T, --nthreads=Number of threads to use for searching
+
+    By default, lf queries the operating system to determine the number of
+    threads available and uses a reasonable value, reserving a percentage,
+    typically 40% if the "-S" (sort) option has been specified, or 25%
+    otherwise.
+
+    The user may also specify the number of threads to use with the -T option.
+    For example, if your system has 16 threads available, and you want to use
+    8 threads, you would use -T8. That would leave 8 threads available for
+    other processes. On larger system, the user may want to use a smaller
+    percentage of threads. For example, on a system with 64 threads, the user
+    may want to use only 16 threads, leaving 48 threads available for other
+    processes. That's because there is a point of diminishing returns when using more threads, and the user may want to reserve threads for other processes. The user may also want to use the -T option to limit the number of threads when using lf in a pipeline, thus reserving threads for the downstream commands.
+
+# DATE-RANGE OPTIONS
+
+-a list files modified after the specified date-time
+-b list files modified before the specified date-time
+
+NOTE: For the purpose of this document, the term date-time will refer to a date, a
 time, or a date and time specified in standard ISO 8601 format:
 
 A user may specify only the date, only the time, or both the date and time.
@@ -76,9 +138,6 @@ A user may specify only the date, only the time, or both the date and time.
 
 ```
 
-
-    -a list files modified after the specified date-time
-    -b list files modified before the specified date-time
 
 If the date and time are specified, they should be separated by the letter "T".
 The "-" is used to separate year, month, and day, and the ":" is used to separate
@@ -107,98 +166,28 @@ the following command:
 
     lf /tmp -a 2026-07-01 -b 2026-08-01
 
--C  --colors
-
-    Use -C to enable colorized output. By default, lf colorizes output to a terminal device, and does not colorize output to non-terminal devices.
-
-    If you want to embed ANSI SGR color codes in output to a file or pipe, specify
-    -CA.
-
-    If output is to a terminal device, and you don't want colorized output,
-    specify -CN.
-
-    The arguments to the -C option are:
-
-    A always use colorized output.
-    N never use colorized output
-    T use colorized output only when output is to a terminal (default)
-
+# SELECTION CRITERIA
 
 -d, --max_depth=Depth into directory tree
 
     The default maximum depth is 0, which means no limit. A depth of 1 means only the specified directory, 2 means the specified directory and its immediate subdirectories, and so on.
 
--D, --debug=12345678
-
-    The debug option can be used to print various levels of debugging
-    information. The levels are as follows:
-
-    1-config        Print the configuration settings.
-
-    2-info          Print informational messages about the program execution.
-
-    3-warnings      Print warning messages about potential issues.
-
-    4-errors        Print error messages about problems encountered during
-                    execution.
-
-    5-badlinks      Print messages about broken symbolic links.
-
-    6-trace         Trace ancestor scans for cyclic links.
-
-    7-all           Print all debugging information (config, info, warnings,
-                    errors and badlinks).
-
-    8-only_errors:  Print only error messages. This is useful for
-                    examining a directory tree for errors.
-
-    Debug option arguments may be combined in any order. For example, if
-    you want to examine a directory tree for bad and problem links, you
-    would use -D5 or -D58.
-
--e, --ere=Exclude regular expression
-
-    The regular expression should be a properly formatted regular expression
-    for which matching files will be excluded from the results.
-
--F --when_fast_output
-
-    By default, lf uses fast output when connected to a terminal or file,
-    and disables fast output when connected to pipes or sockets. This option
-    allows the user to override the default behavior.
-
-    Piping fast output to /usr/bin/wc is generally safe and will not result in
-    lost or corrupted output. When piping lf output into /usr/bin/wc, the user may
-    want to use the following command:
-
-    lf -F | /usr/bin/wc
-
-    This typically results in a marginal performance improvement.
-
-    Conversely, wwhen connected to a slow terminal, the user may want
-    to disable fast output to avoid lost or corrupted output.
-
-    lf -FN /tmp
-
-    A - always use fast output, even when connected to a slow terminal or pipe.
-    N - never use fast output, even when connected to a fast terminal or pipe.
-
--H, --include_hidden Include hidden files
+-H, --include_hidden
 
     Use -H to include hidden files and directories, which lf excludes
     by default.
 
--i, --ignore_case ignore case in search
+-i, --ignore_case
 
     Use -i to ignore case when searching for files that match the regular
     expression. By default, lf is case-sensitive.
 
--L, --follow_links Follow symbolic links
+-L, --follow_links
 
-    Use -L to follow symbolic links. By default, lf does not follow symbolic
+    Use -L to follow links. By default, lf does not follow symbolic
     links.
 
--p, --include_perms=sgrwx
+-p, --include_perms=[sgrwx]
 
     Use -p to include only files with the specified permissions.
 
@@ -217,21 +206,6 @@ the following command:
 
     To list all files with the setuid bit, you would use -ps.
 
--r, --re=Regular expression to search for
-
-    The regular expression should be a properly formatted regular expression
-    for which matching files will be listed in the results. By default, lf
-    lists all files that match the other criteria specified by the options.
-    If you specify a regular expression, only files that match the regular
-    expression will be listed. A regular expression may be specified
-    as the second non-option positional argument on the command line or
-    as an argument to the -r option.
-
--R, --sort_reverse Sort in Reverse order
-
-    Use -R to sort the results in reverse order. By default, results
-    are not sorted.
-
 -s, --file_size_min=minimum size
 
       bytes (no suffix)
@@ -246,20 +220,6 @@ the following command:
     suffix may be used to specify the size in bytes, kilobytes, megabytes or
     gigabytes. For example, -s10M would include only files that are at least
     10 megabytes in size.
-
--S, --sort Sort in Ascending order
-
-    By default, results are not sorted. Use the -S option to sort the results in
-    ascending order.
-
-    Example: lf -H -S /tmp
-
-    If the user requires a specialized sort command, ie. specifying a different
-    colating sequence or more threads, the output of lf may be piped through
-    a custom sort command tailored to the specific needs of the application.
-
-    Example: lf -H | LC_ALL="C" sort --parallel=4 --buffer_size=4G
-
 
 -t, --include_types=pcdbflsu
 
@@ -282,25 +242,131 @@ the following command:
     Use -t to include only files of the specified types. To include only
     regular files and directories, you would use -tdf.
 
--T, --nthreads=Number of threads to use for searching
-
-    By default, lf queries the operating system to determine the number of
-    threads available and uses a reasonable value, reserving a percentage,
-    typically 40% if the "-S" (sort) option has been specified, or 25%
-    otherwise.
-
-    The user may also specify the number of threads to use with the -T option.
-    For example, if your system has 16 threads available, and you want to use
-    8 threads, you would use -T8. That would leave 8 threads available for
-    other processes. On larger system, the user may want to use a smaller
-    percentage of threads. For example, on a system with 64 threads, the user
-    may want to use only 16 threads, leaving 48 threads available for other
-    processes. That's because there is a point of diminishing returns when using more threads, and the user may want to reserve threads for other processes. The user may also want to use the -T option to limit the number of threads when using lf in a pipeline, thus reserving threads for the downstream commands.
 
 -u, --user=User Name of file owner
 
     Use -u to include only files owned by the specified user. The user name
     should be the login name of the user, not the user ID number.
+
+    To find all the files owned by the user "root", you would use -uroot.
+
+-x, --xdev
+
+    Use -x to exclude files that are on a different file system than the
+    specified directory. By default, lf includes files on all file systems.
+
+# REGULAR EXPRESSIONS
+
+-r, --re=Regular expression to search for
+
+    The regular expression should be a properly formatted regular expression
+    for which matching files will be listed in the results. By default, lf
+    lists all files that match the other criteria specified by the options.
+    If you specify a regular expression, only files that match the regular
+    expression will be listed. A regular expression may be specified
+    as the second non-option positional argument on the command line or
+    as an argument to the -r option.
+
+-e, --ere
+
+    The regular expression should be a properly formatted regular expression
+    for which matching files will be excluded from the results.
+
+# OUTPUT
+
+-S, --sort Sort in Ascending order
+
+    By default, results are not sorted. Use the -S option to sort the results in
+    ascending order.
+
+    Example: lf -H -S /tmp
+
+    If the user requires a specialized sort command, ie. specifying a different
+    colating sequence or more threads, the output of lf may be piped through
+    a custom sort command tailored to the specific needs of the application.
+
+    Example: lf -H | LC_ALL="C" sort --parallel=4 --buffer_size=4G
+
+-R, --sort_reverse Sort in Reverse order
+
+    Use -R to sort the results in reverse order. By default, results
+    are not sorted.
+
+# LOGGING
+
+-D, --debug=CIE4YNDAOTSLZX
+
+    The debug option can be used to print various levels of information.
+    The levels are as follows:
+
+    C CONFIG        Configuration settings
+
+    I INFO          Informational messages about the program execution
+
+    E ERRORS        Error messages
+
+    4 DEBUG         Debugging
+
+    Y CYCLE         Cyclic links
+
+    N ENQUEUE       Nodes enqueued
+
+    D DEQUEUE       Nodes dequeued
+
+    A ALL           All available information
+
+    O ONLY_ERRORS   Only include error messages. Useful as a diagnostic
+                    tool to detect problems in a directory tree.
+
+    T THREADS       Report the number of threads allocated to lf
+
+    S SPIN_COUNT    Report the count of spin loops per operation
+
+    L LOCAL_TIME    Use ISO 8601 local time format for timestamps
+
+    Z ZULU_TIME     Use ISO 8601 UTC time for timestamps
+
+    X CODER_TIME    Use nanoseconds for both elapsed and intervals
+
+    Debug option arguments may be combined in any order. For example, if
+    you want to examine a directory tree for bad and problem links, you
+    would use -D5 or -D58.
+
+
+-l, --file_log=IE4YNDATSLZX
+
+    The debug option can be used to log various levels of information.
+    The levels are as follows:
+
+    I INFO          Informational messages about the program execution
+
+    E ERRORS        Error messages
+
+    4 DEBUG         Debugging
+
+    Y CYCLE         Cyclic links
+
+    N ENQUEUE       Nodes enqueued
+
+    D DEQUEUE       Nodes dequeued
+
+    A ALL           All available information
+
+    T THREADS       Report the number of threads allocated to lf
+
+    S SPIN_COUNT    Report the count of spin loops per operation
+
+    L LOCAL_TIME    Use ISO 8601 local time format for timestamps
+
+    Z ZULU_TIME     Use ISO 8601 UTC time for timestamps
+
+    X CODER_TIME    Use nanoseconds for both elapsed and intervals
+
+    Debug option arguments may be combined in any order. For example, if
+    you want to examine a directory tree for bad and problem links, you
+    would use -D5 or -D58.
+
+# OTHER OPTIONS
 
 -?, --help
 
@@ -492,11 +558,9 @@ List only broken or cyclic symbolic links:
 
     Sample output:
 
-    STAT_FAIL,XXXX,No such file or directory
-    CYCLIC LINK:./FlameGraph/test/TEST_CYCLIC_LINK==>../../FlameGraph
-    Errors: 2
+    [2026-12-13T16:53:53Z][CYCLE   ]<lf.c:finder      : 2079> Target item: dev: 66309, ino: 5122318, Name: ./debug/debug
 
-    Always delete the link listed on the left, not the target on the right.
+    NOTE: Always delete the link listed on the left, not the target on the right.
     -D5O is the preferred way to find broken or cyclic symbolic links.
     The 5 tells lf to report bad links and 8 to only report errors.
 

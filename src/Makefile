@@ -128,6 +128,7 @@ clean:
 	*.cflow *.gc.. *.out *.1 *.1.gz CMakeFiles cmake_install.cmake \
 	   	CMakeCache.txt CMakefile CMAKE_BUILD_TYPE=Debug gdb.log \
 		lf_[0-9]*.[ch] helgrind/helgrind_s[0-9].out helgrind/target \
+		lf.debug lf.help lf_debug lf_help \
 		      helgrind/helgrind.out perf.data*
 
 helgrind:

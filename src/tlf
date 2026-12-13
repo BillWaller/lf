@@ -1,1 +1,1 @@
-gdb -x cmds.gdb -q --args ./lf -H
+gdb -x cmds.gdb -q --args ./lf -u root

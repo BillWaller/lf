@@ -129,7 +129,7 @@ The following is the output of the lf help command in C-Menu View:
     lf --help
 ```
 
-![lf help Screenshot](screenshots/lf.help.png)
+![lf help Screenshot](screenshots/lf_help.png)
 
 
 ## What Does lf Stand For?

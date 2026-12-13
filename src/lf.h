@@ -82,6 +82,64 @@ extern "C" {
 #define textdomain(Domain)
 #define bindtextdomain(Package, Directory)
 #endif
+/*╭──────────────────────────────────────────────────────────────╮
+  │ MACROS                                                       │
+  ╰──────────────────────────────────────────────────────────────╯*/
+#define likely(x) __builtin_expect(!!(x), 1)
+#define unlikely(x) __builtin_expect(!!(x), 0)
+#define UNUSED(x) (void)(x)
+#define ARRAY_SIZE(arr) (sizeof(arr) / sizeof((arr)[0]))
+#define ALIGN_UP(size, alignment) (((size) + (alignment) - 1) & ~((alignment) - 1))
+#define ALIGN_DOWN(size, alignment) ((size) & ~((alignment) - 1))
+#define IS_POWER_OF_TWO(x) (((x) != 0) && (((x) & ((x) - 1)) == 0))
+#define ROUND_UP_TO_POWER_OF_TWO(x, power_of_two) \
+    (((x) + (power_of_two) - 1) & ~((power_of_two) - 1))
+#define ROUND_DOWN_TO_POWER_OF_TWO(x, power_of_two) ((x) & ~((power_of_two) - 1))
+#define IS_ALIGNED(ptr, alignment) (((uintptr_t)(const void *)(ptr)) % (alignment) == 0)
+#define ALIGN_PTR(ptr, alignment) ((void *)ALIGN_UP((uintptr_t)(ptr), (alignment)))
+#define ALIGN_PTR_DOWN(ptr, alignment) ((void *)ALIGN_DOWN((uintptr_t)(ptr), (alignment)))
+#define IS_ALIGNED_TO_POWER_OF_TWO(ptr, power_of_two) \
+    (((uintptr_t)(const void *)(ptr)) % (power_of_two) == 0)
+#define ALIGN_PTR_TO_POWER_OF_TWO(ptr, power_of_two) \
+    ((void *)ROUND_UP_TO_POWER_OF_TWO((uintptr_t)(ptr), (power_of_two)))
+#define ALIGN_PTR_DOWN_TO_POWER_OF_TWO(ptr, power_of_two) \
+    ((void *)ROUND_DOWN_TO_POWER_OF_TWO((uintptr_t)(ptr), (power_of_two)))
+#define IS_ALIGNED_TO_64(ptr) IS_ALIGNED_TO_POWER_OF_TWO(ptr, 64)
+#define ALIGN_PTR_TO_64(ptr) ALIGN_PTR_TO_POWER_OF_TWO(ptr, 64)
+#define ALIGN_PTR_DOWN_TO_64(ptr) ALIGN_PTR_DOWN_TO_POWER_OF_TWO(ptr, 64)
+#define IS_ALIGNED_TO_128(ptr) IS_ALIGNED_TO_POWER_OF_TWO(ptr, 128)
+#define ALIGN_PTR_TO_128(ptr) ALIGN_PTR_TO_POWER_OF_TWO(ptr, 128)
+#define ALIGN_PTR_DOWN_TO_128(ptr) ALIGN_PTR_DOWN_TO_POWER_OF_TWO(ptr, 128)
+#define IS_ALIGNED_TO_256(ptr) IS_ALIGNED_TO_POWER_OF_TWO(ptr, 256)
+#define ALIGN_PTR_TO_256(ptr) ALIGN_PTR_TO_POWER_OF_TWO(ptr, 256)
+#define ALIGN_PTR_DOWN_TO_256(ptr) ALIGN_PTR_DOWN_TO_POWER_OF_TWO(ptr, 256)
+#define IS_ALIGNED_TO_512(ptr) IS_ALIGNED_TO_POWER_OF_TWO(ptr, 512)
+#define ALIGN_PTR_TO_512(ptr) ALIGN_PTR_TO_POWER_OF_TWO(ptr, 512)
+#define ALIGN_PTR_DOWN_TO_512(ptr) ALIGN_PTR_DOWN_TO_POWER_OF_TWO(ptr, 512)
+#define IS_ALIGNED_TO_1024(ptr) IS_ALIGNED_TO_POWER_OF_TWO(ptr, 1024)
+#define ALIGN_PTR_TO_1024(ptr) ALIGN_PTR_TO_POWER_OF_TWO(ptr, 1024)
+#define BLACK(str) "\033[30m" str "\033[0m"
+#define RED(str) "\033[31m" str "\033[0m"
+#define GREEN(str) "\033[32m" str "\033[0m"
+#define YELLOW(str) "\033[33m" str "\033[0m"
+#define BLUE(str) "\033[34m" str "\033[0m"
+#define MAGENTA(str) "\033[35m" str "\033[0m"
+#define CYAN(str) "\033[36m" str "\033[0m"
+#define WHITE(str) "\033[37m" str "\033[0m"
+#define ORANGE(str) "\033[38;5;208m" str "\033[0m"
+#define BBLACK(str) "\033[90m" str "\033[0m"
+#define BRED(str) "\033[91m" str "\033[0m"
+#define BGREEN(str) "\033[92m" str "\033[0m"
+#define BYELLOW(str) "\033[93m" str "\033[0m"
+#define BBLUE(str) "\033[94m" str "\033[0m"
+#define BCYAN(str) "\033[96m" str "\033[0m"
+#define BMAGENTA(str) "\033[95m" str "\033[0m"
+#define BWHITE(str) "\033[97m" str "\033[0m"
+#define BOLD(str) "\033[1m" str "\033[0m"
+#define UNDERLINE(str) "\033[4m" str "\033[0m"
+#define REVERSE(str) "\033[7m" str "\033[0m"
+#define RESET(str) "\033[0m" str "\033[0m"
+#define CLEAR_SCREEN "\033[2J\033[H"
 
 /*╭──────────────────────────────────────────────────────────────╮
   │ LOGGING                                                      │
@@ -112,9 +170,9 @@ typedef struct {
 } log_level;
 typedef uint16_t LogLevel;
 #define TIMESTAMP_STYLE(X) \
-    X(ISO8601_ZULU)        \
-    X(ISO8601_LOCAL)       \
-    X(CODER)
+    X(LOCAL_TIME)          \
+    X(ZULU_TIME)           \
+    X(CODER_TIME)
 typedef enum {
     TIMESTAMP_STYLE(AS_ENUM) TIMESTAMP_STYLE_COUNT
 } __attribute((packed)) tss_e;
@@ -567,7 +625,8 @@ typedef struct {
     bool include_hidden;
     bool hidden_only;
     bool follow_links;
-    tss_e timestamp_style;
+    int disp_timestamp_style;
+    int file_timestamp_style;
     ll_e disp_level_mask;
     ll_e file_level_mask;
     bool only_errors;
@@ -628,7 +687,7 @@ size_t strnz__cat(char *, const char *, size_t);
 size_t strnz__pcat(char *d, size_t pos, const char *s, size_t max_len);
 char *strerror__r(int errnum, char *buf, size_t buflen);
 void get_proc_memory();
-void iso8601_timestamp(GlobalContext *__G, LogCtx *log_ctx);
+void iso8601_timestamp(GlobalContext *__G, LogCtx *log_ctx, bool local);
 void coders_timestamp(LogCtx *log_ctx);
 void initialize_timer(GlobalContext *__G, LogCtx *log_ctx);
 void initialize_thread_timer(GlobalContext *__G, LogCtx *log_ctx);
@@ -653,7 +712,6 @@ bool mpmc_dequeue(GlobalContext *__G, uint32_t *dequeue_pos);
 char *path_data_init(GlobalContext *__G, LogCtx *log_ctx);
 void path_data_destroy(GlobalContext *__G);
 size_t flush_ch(GlobalContext *__G, ThreadLocal *__tl);
-void iso8601_timestamp(GlobalContext *__G, LogCtx *log_ctx);
 time_t parse_local_date_time(const char *s);
 char *format_local_timestamp(time_t t, char *buf, size_t n);
 bool expand_tilde(char *str, uint path_maxlen);
@@ -691,6 +749,10 @@ void log_close(LogCtx *log_ctx);
 ATTR_FORMAT(printf, 7, 8)
 void log_write(const ll_e level, GlobalContext *__G, LogCtx *log_ctx, const char *file,
                const char *func, const int line, const char *fmt, ...);
+void log_write_disp(const ll_e level, GlobalContext *__G, LogCtx *log_ctx, const char *file,
+                    const char *func, const int line, const char *fmt, ...);
+void log_write_file(const ll_e level, GlobalContext *__G, LogCtx *log_ctx, const char *file,
+                    const char *func, const int line, const char *fmt, ...);
 /**
  * @brief Macro for logging messages with a specified log level.
  *
@@ -703,10 +765,16 @@ void log_write(const ll_e level, GlobalContext *__G, LogCtx *log_ctx, const char
  * @param fmt The format string for the log message.
  * @param ... Additional arguments to be formatted into the log message.
  */
-#define lf_log(level, fmt, ...)                                      \
-    {                                                                \
-        log_write(level, __G, log_ctx, __FILE__, __func__, __LINE__, \
-                  fmt, ##__VA_ARGS__);                               \
+#define lf_log(level, fmt, ...)                                               \
+    {                                                                         \
+        if (__G->disp_level_mask & ll_t[level].bits) {                        \
+            log_write_disp(level, __G, log_ctx, __FILE__, __func__, __LINE__, \
+                           fmt, ##__VA_ARGS__);                               \
+        }                                                                     \
+        if (__G->file_level_mask & ll_t[level].bits) {                        \
+            log_write_file(level, __G, log_ctx, __FILE__, __func__, __LINE__, \
+                           fmt, ##__VA_ARGS__);                               \
+        }                                                                     \
     }
 void rmet_write(GlobalContext *__G, char *obj_name, void *obj_addr, size_t obj_size);
 /**
