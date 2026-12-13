@@ -187,8 +187,8 @@ unsigned char const lf_type_mask[15] = {
 static struct argp_option options[] = {
 
     // General Options
-    {_(""), 0, 0, OPTION_DOC, _(""), 00},
-    {"", 0, 0, OPTION_DOC, ORANGE("GENERAL"), 01},
+    {_(""), 0, 0, OPTION_DOC | OPTION_NO_USAGE, _(""), 00},
+    {"", 0, 0, OPTION_DOC | OPTION_NO_USAGE, ORANGE("GENERAL"), 01},
     {"use_colors", 'C', "ANT", OPTION_ARG_OPTIONAL, GREEN("Use colors A=always, N=Never, T=Terminal"), 02},
     {"count", 'c', 0, 0, GREEN("Count files"), 03},
     {"fast_output", 'F', "ANT", OPTION_ARG_OPTIONAL,
@@ -196,8 +196,8 @@ static struct argp_option options[] = {
     {"nthreads", 'T', "threads", 0, GREEN("Number of threads"), 05},
 
     // 1-Date Range
-    {_(""), 0, 0, OPTION_DOC, _(""), 10},
-    {"", 0, 0, OPTION_DOC, ORANGE("DATE RANGE"), 11},
+    {_(""), 0, 0, OPTION_DOC | OPTION_NO_USAGE, _(""), 10},
+    {"", 0, 0, OPTION_DOC | OPTION_NO_USAGE, ORANGE("DATE RANGE"), 11},
 
     {"after", 'a', _("time"), 0,
      GREEN("Last Modified after YYYY-MM-DDTHH:MM:SS"), 12},
@@ -205,8 +205,8 @@ static struct argp_option options[] = {
      GREEN("Last Modified before YYYY-MM-DDTHH:MM:SS"), 13},
 
     // 2-Selection criteria
-    {_(""), 0, 0, OPTION_DOC, _(""), 20},
-    {"", 0, 0, OPTION_DOC, ORANGE("SELECTION CRITERIA"), 21},
+    {_(""), 0, 0, OPTION_DOC | OPTION_NO_USAGE, _(""), 20},
+    {"", 0, 0, OPTION_DOC | OPTION_NO_USAGE, ORANGE("SELECTION CRITERIA"), 21},
     {"max_depth", 'd', _("number"), 0, GREEN("Depth into directory tree"), 22},
     {"include_hidden", 'H', "o", OPTION_ARG_OPTIONAL,
      GREEN("Include hidden files, d=suppress hidden directories, o=hidden only"), 23},
@@ -225,27 +225,27 @@ static struct argp_option options[] = {
      30},
 
     // 4-regular expressions
-    {_(""), 0, 0, OPTION_DOC, _(""), 40},
-    {"", 0, 0, OPTION_DOC, ORANGE("REGULAR EXPRESSIONS"), 41},
+    {_(""), 0, 0, OPTION_DOC | OPTION_NO_USAGE, _(""), 40},
+    {"", 0, 0, OPTION_DOC | OPTION_NO_USAGE, ORANGE("REGULAR EXPRESSIONS"), 41},
     {"re", 'r', _("regex"), 0, GREEN("Regular expression to search for"), 42},
     {"ere", 'e', _("regex"), 0, GREEN("Exclude regular expression"), 43},
 
     // 6-Output
-    {_(""), 0, 0, OPTION_DOC, _(""), 60},
-    {"", 0, 0, OPTION_DOC, ORANGE("OUTPUT"), 61},
+    {_(""), 0, 0, OPTION_DOC | OPTION_NO_USAGE, _(""), 60},
+    {"", 0, 0, OPTION_DOC | OPTION_NO_USAGE, ORANGE("OUTPUT"), 61},
     {"sort", 'S', 0, 0, GREEN("Sort in Ascending order"), 62},
     {"sort_reverse", 'R', 0, 0, GREEN("Sort in Reverse order"), 63},
 
     // 8-Logging
-    {_(""), 0, 0, OPTION_DOC, _(""), 80},
-    {"", 0, 0, OPTION_DOC, ORANGE("LOGGING"), 81},
+    {_(""), 0, 0, OPTION_DOC | OPTION_NO_USAGE, _(""), 80},
+    {"", 0, 0, OPTION_DOC | OPTION_NO_USAGE, ORANGE("LOGGING"), 81},
     {"disp_log", 'D', "CIE4YNDAOTSLZX", 0,
      GREEN("C-CONFIG, I- INFO, E-ERROR, 4-DEBUG, Y-CYCLE, N-ENQUEUE, D-DEQUEUE, A-ALL, O-ONLY_ERRORS, T-THREADS, S-SPIN_COUNT, L-LOCAL_TIME, Z-ZULU_TIME, X-CODER_TIME"),
      83},
     {"file_log", 'l', "IE4YNDATSLZX", 0, GREEN("I- INFO, E-ERROR, 4-DEBUG, Y-CYCLE, N-ENQUEUE, D-DEQUEUE, A-ALL, L-LOCAL_TIME, Z-ZULU_TIME, X-CODER_TIME"),
      82},
-    {_(""), 0, 0, OPTION_DOC, _(""), 90},
-    {"", 0, 0, OPTION_DOC, ORANGE("OTHER"), 91},
+    {_(""), 0, 0, OPTION_DOC | OPTION_NO_USAGE, _(""), 90},
+    {"", 0, 0, OPTION_DOC | OPTION_NO_USAGE, ORANGE("OTHER"), 91},
 
     {0},
 };
