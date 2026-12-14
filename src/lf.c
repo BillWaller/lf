@@ -228,7 +228,7 @@ static struct argp_option options[] = {
     {_(""), 0, 0, OPTION_DOC | OPTION_NO_USAGE, _(""), 40},
     {"", 0, 0, OPTION_DOC | OPTION_NO_USAGE, ORANGE("REGULAR EXPRESSIONS"), 41},
     {"re", 'r', _("regex"), 0, GREEN("Regular expression to search for"), 42},
-    {"ere", 'e', _("regex"), 0, GREEN("Exclude regular expression"), 43},
+    {"ere", 'e', _("regex"), 0, GREEN("Regular expression to exclude"), 43},
 
     // 6-Output
     {_(""), 0, 0, OPTION_DOC | OPTION_NO_USAGE, _(""), 60},

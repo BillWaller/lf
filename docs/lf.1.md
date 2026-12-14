@@ -34,7 +34,7 @@ significant performance improvements when searching large directory trees.
 lf is easy to use, with a simple and intuitive command-line interface,
 providing a variety of options for customizing the search criteria.
 
-# HOW TO USE OPTIONS
+# OPTIONS
 
 A space after short options is optional. For example, -s10M and -s 10M are both valid.
 
@@ -118,7 +118,7 @@ If the "o" argument to "H" is specified, it must be followed by a space
     may want to use only 16 threads, leaving 48 threads available for other
     processes. That's because there is a point of diminishing returns when using more threads, and the user may want to reserve threads for other processes. The user may also want to use the -T option to limit the number of threads when using lf in a pipeline, thus reserving threads for the downstream commands.
 
-# DATE-RANGE OPTIONS
+# DATE-RANGES
 
 -a list files modified after the specified date-time
 -b list files modified before the specified date-time
@@ -252,6 +252,7 @@ the following command:
 
 -x, --xdev
 
+    Do not traverse mount points.
     Use -x to exclude files that are on a different file system than the
     specified directory. By default, lf includes files on all file systems.
 
@@ -267,7 +268,7 @@ the following command:
     as the second non-option positional argument on the command line or
     as an argument to the -r option.
 
--e, --ere
+-e, --ere=Regular expression to exclude from search
 
     The regular expression should be a properly formatted regular expression
     for which matching files will be excluded from the results.
