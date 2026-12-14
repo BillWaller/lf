@@ -648,6 +648,7 @@ int main(int argc, char **argv) {
 #endif
     char tmp_str[MAX_PATH_LEN];
     argp_parse(&argp, argc, argv, 0, 0, __G);
+
     if (lfargc > 0) {
         strnz__cpy(tmp_str, lfargs[0], MAXLEN - 1);
         expand_tilde(tmp_str, MAXLEN - 1);
@@ -1549,7 +1550,7 @@ static inline bool node_alloc_bulk(GlobalContext *__G, uint32_t count, uint32_t 
     while (true) {
         uint32_t curr = (uint32_t)head;
         for (uint32_t i = 0; i < count; i++) {
-            if (__builtin_expect(curr == INVALID_NODE, 0)) {
+            if (unlikely(curr == INVALID_NODE)) {
                 return false; // Not enough free nodes; nothing popped so no rollback needed!
             }
             out_indices[i] = curr;
@@ -1558,10 +1559,7 @@ static inline bool node_alloc_bulk(GlobalContext *__G, uint32_t count, uint32_t 
 
         uint64_t tag = (head >> 32) + 1;
         uint64_t new_head = (tag << 32) | curr;
-        if (__builtin_expect(atomic_compare_exchange_weak_explicit(
-                                 &__G->free_head, &head, new_head,
-                                 memory_order_acquire, memory_order_relaxed),
-                             1)) {
+        if (likely(atomic_compare_exchange_weak_explicit(&__G->free_head, &head, new_head, memory_order_acquire, memory_order_relaxed))) {
             return true;
         }
 #if defined(__x86_64__)
@@ -1609,7 +1607,7 @@ static inline void node_free(GlobalContext *__G, uint32_t idx) {
  * @param count The number of QueueNodes to be freed.
  */
 static inline void node_free_bulk(GlobalContext *__G, const uint32_t *indices, uint32_t count) {
-    if (__builtin_expect(count == 0, 0))
+    if (unlikely(count == 0))
         return;
 
     // Link nodes locally (zero atomics, zero contention)
@@ -1624,10 +1622,7 @@ static inline void node_free_bulk(GlobalContext *__G, const uint32_t *indices, u
         atomic_store_explicit(&__G->queue[last].next_free, (uint32_t)head, memory_order_relaxed);
         uint64_t tag = (head >> 32) + 1;
         uint64_t new_head = (tag << 32) | first;
-        if (__builtin_expect(atomic_compare_exchange_weak_explicit(
-                                 &__G->free_head, &head, new_head,
-                                 memory_order_release, memory_order_relaxed),
-                             1)) {
+        if (likely(atomic_compare_exchange_weak_explicit(&__G->free_head, &head, new_head, memory_order_release, memory_order_relaxed))) {
             return;
         }
 #if defined(__x86_64__)
@@ -1668,10 +1663,10 @@ bool mpmc_enqueue(GlobalContext *__G, QueueNode *node, const char *path, size_t 
         } else { // Contended, try again
             pos = atomic_load_explicit(&__G->enqueue_pos, memory_order_relaxed);
         }
-        if (__builtin_expect(++spin_count > SPIN_LIMIT, 0))
+        if (unlikely(++spin_count > SPIN_LIMIT))
             return false;
         else {
-            if (__builtin_expect(spin_count > SPIN_LIMIT / 2, 0))
+            if (unlikely(spin_count > SPIN_LIMIT / 2))
                 sched_yield();
         }
 #if defined(__x86_64__)
@@ -1701,12 +1696,12 @@ bool mpmc_enqueue(GlobalContext *__G, QueueNode *node, const char *path, size_t 
  */
 bool mpmc_bulk_enqueue(GlobalContext *__G, ThreadLocal *__tl) {
     uint32_t count = __tl->stage_idx;
-    if (__builtin_expect(count == 0, 0)) {
+    if (unlikely(count == 0)) {
         return true;
     }
     uint32_t allocated_indices[STAGE_NODES];
     // 1. Atomically allocate all 'count' nodes in a single CAS (no rollback loop needed)
-    if (__builtin_expect(!node_alloc_bulk(__G, count, allocated_indices), 0)) {
+    if (unlikely(!node_alloc_bulk(__G, count, allocated_indices))) {
         return false;
     }
     // 2. Populate nodes (purely thread-local writes, zero atomics/branches
@@ -1728,7 +1723,7 @@ bool mpmc_bulk_enqueue(GlobalContext *__G, ThreadLocal *__tl) {
     for (uint32_t i = 0; i < count; i++) {
         uint32_t pos = start_pos + i;
         RingSlot *slot = &__G->ring[pos & QUEUE_MASK];
-        while (__builtin_expect(atomic_load_explicit(&slot->sequence, memory_order_acquire) != pos, 0)) {
+        while (unlikely(atomic_load_explicit(&slot->sequence, memory_order_acquire) != pos)) {
 #if defined(__x86_64__)
             __builtin_ia32_pause();
 #else
@@ -1749,18 +1744,17 @@ bool mpmc_dequeue(GlobalContext *__G, uint32_t *q_pos) {
     uint32_t pos = atomic_load_explicit(&__G->dequeue_pos, memory_order_relaxed);
     int spin_count = 0;
     while (true) {
-        if (__builtin_expect(atomic_load_explicit(&__G->shut_down, memory_order_relaxed), 0)) {
+        if (unlikely(atomic_load_explicit(&__G->shut_down, memory_order_relaxed))) {
             return false;
         }
         RingSlot *slot = &__G->ring[pos & QUEUE_MASK];
         uint32_t seq = atomic_load_explicit(&slot->sequence, memory_order_acquire);
         intptr_t diff = (intptr_t)seq - (intptr_t)(pos + 1);
 
-        if (__builtin_expect(diff == 0, 1)) {
-            if (__builtin_expect(atomic_compare_exchange_weak_explicit(
-                                     &__G->dequeue_pos, &pos, pos + 1,
-                                     memory_order_relaxed, memory_order_relaxed),
-                                 1)) {
+        if (likely(diff == 0)) {
+            if (likely(atomic_compare_exchange_weak_explicit(
+                    &__G->dequeue_pos, &pos, pos + 1,
+                    memory_order_relaxed, memory_order_relaxed))) {
                 *q_pos = slot->node_idx;
                 atomic_store_explicit(&slot->sequence, pos + QUEUE_NODES, memory_order_release);
                 return true;
@@ -1772,7 +1766,7 @@ bool mpmc_dequeue(GlobalContext *__G, uint32_t *q_pos) {
         }
         if (diff < 0) {
             uint32_t active_tasks = atomic_load_explicit(&__G->active_tasks, memory_order_acquire);
-            if (__builtin_expect(active_tasks == 0, 0)) {
+            if (unlikely(active_tasks == 0)) {
                 uint32_t check_pos = atomic_load_explicit(&__G->dequeue_pos, memory_order_acquire);
                 uint32_t check_seq = atomic_load_explicit(
                     &__G->ring[check_pos & QUEUE_MASK].sequence, memory_order_acquire);
@@ -1782,7 +1776,7 @@ bool mpmc_dequeue(GlobalContext *__G, uint32_t *q_pos) {
                     return false;
                 }
             }
-            if (__builtin_expect(++spin_count < 256, 1)) {
+            if (likely(++spin_count < 256)) {
 #if defined(__x86_64__)
                 __builtin_ia32_pause();
 #endif
@@ -1791,7 +1785,7 @@ bool mpmc_dequeue(GlobalContext *__G, uint32_t *q_pos) {
                 atomic_fetch_add_explicit(&__G->waiting_workers, 1, memory_order_acq_rel);
                 uint32_t shut_down = atomic_load_explicit(&__G->shut_down, memory_order_acquire);
                 active_tasks = atomic_load_explicit(&__G->active_tasks, memory_order_acquire);
-                if (__builtin_expect(!shut_down && active_tasks > 0, 1)) {
+                if (likely(!shut_down && active_tasks > 0)) {
                     futex_wait_epoch(__G, epoch);
                 }
                 atomic_fetch_sub_explicit(&__G->waiting_workers, 1, memory_order_relaxed);
@@ -1870,7 +1864,7 @@ void *worker(void *arg) {
             cum_path_len += __G->queue[parent_idx].name_len + 1;
             parent_idx = __G->queue[parent_idx].parent_idx;
         }
-        if (__builtin_expect(cum_path_len >= MAX_PATH_LEN, 0)) {
+        if (unlikely(cum_path_len >= MAX_PATH_LEN)) {
             atomic_fetch_sub_explicit(&__G->active_tasks, 1, memory_order_relaxed);
             continue;
         }
@@ -2248,14 +2242,14 @@ int print_file(GlobalContext *__G, ThreadLocal *__tl) {
         if (__G->suppress_types & lf_type_mask[__tl->effective_type])
             break;
         // Exclude non-matching files
-        if (__builtin_expect(__G->flags & LF_REGEX, 0)) {
+        if (unlikely(__G->flags & LF_REGEX)) {
             int reti = regexec(&__G->compiled_re, __tl->path, 0, NULL, 0);
             if (reti == REG_NOMATCH)
                 break;
             termination_status |= TS_MATCH;
         }
         // Exclude matching files
-        if (__builtin_expect(__G->flags & LF_EXC_REGEX, 0)) {
+        if (unlikely(__G->flags & LF_EXC_REGEX)) {
             int reti = regexec(&__G->compiled_ere, __tl->path, 0, NULL, 0);
             if (reti == 0) {
                 termination_status |= TS_MATCH;
@@ -2263,14 +2257,14 @@ int print_file(GlobalContext *__G, ThreadLocal *__tl) {
             }
         }
         //  Exclude files not owned by specified user
-        if (__builtin_expect(__G->flags & LF_USER, 0)) {
+        if (unlikely(__G->flags & LF_USER)) {
             if (!__tl->sb_cached && stat(__tl->path, __tl->sb) == 0) {
                 __tl->sb_cached = true;
             }
             if (__tl->sb->st_uid != __G->user_id)
                 break;
         }
-        if (__builtin_expect(__G->include_perms, 0)) {
+        if (unlikely(__G->include_perms)) {
             if (!__tl->sb_cached && stat(__tl->path, __tl->sb) == 0) {
                 __tl->sb_cached = true;
                 if ((__G->include_perms & LF_IRUSR) && !(__tl->sb->st_mode & S_IRUSR))
@@ -2289,40 +2283,40 @@ int print_file(GlobalContext *__G, ThreadLocal *__tl) {
                     break;
             }
         }
-        if (__builtin_expect(__G->before, 0)) { // Last file modification
+        if (unlikely(__G->before)) { // Last file modification
             if (!__tl->sb_cached && stat(__tl->path, __tl->sb) == 0) {
                 __tl->sb_cached = true;
                 if (__tl->sb->st_mtime >= __G->before)
                     break;
             }
         }
-        if (__builtin_expect(__G->after, 0)) { // Last file modification
+        if (unlikely(__G->after)) { // Last file modification
             if (!__tl->sb_cached && stat(__tl->path, __tl->sb) == 0) {
                 __tl->sb_cached = true;
                 if (__tl->sb->st_mtime <= __G->after)
                     break;
             }
         }
-        if (__builtin_expect(__G->file_size_min, 0)) {
+        if (unlikely(__G->file_size_min)) {
             if (!__tl->sb_cached && stat(__tl->path, __tl->sb) == 0) {
                 __tl->sb_cached = true;
                 if (__tl->sb->st_size <= __G->file_size_min)
                     break;
             }
         }
-        if (__builtin_expect(__G->only_errors, 0))
+        if (unlikely(__G->only_errors))
             break;
         atomic_fetch_add(&__G->file_count, 1);
         char *path = __tl->path;
         size_t path_len = __tl->path_len;
-        if (__builtin_expect(__G->count_silently, 0))
+        if (unlikely(__G->count_silently))
             break;
         if (path_len > 2 && path[0] == '.' && path[1] == '/') {
             path += 2;
             path_len -= 2;
         }
-        if (__builtin_expect(path_len > 0, 1)) {
-            if (__builtin_expect(__tl->f_colors, 0)) {
+        if (likely(path_len > 0)) {
+            if (unlikely(__tl->f_colors)) {
                 // fprintf(stderr, "--->%s<--->%s<---\n", path, __tl->d_name);
                 append_output_buffer_with_color(__G, __tl, path, path_len);
             } else
