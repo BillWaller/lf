@@ -131,6 +131,7 @@ The following is the output of the lf help command in C-Menu View:
 
 ![lf help Screenshot](screenshots/lf_help.png)
 
+[lf manual page](docs/lf.1.md)
 
 ## What Does lf Stand For?
 

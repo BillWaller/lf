@@ -1,0 +1,16 @@
+benchlf - run benchmark comparison of find, fd, and lf
+build.sh - initiate the CMake build
+chkinst - Check the installation for conflicting files
+CMakeLists.txt - the CMake build configuration
+compile_commands_json - Used for static code analysis
+helgrind - Scripts that process helgrind output into human readable form
+lf.c - star of the show, the main boy here
+lf.h - part of lf.c
+lf2.c - a backup of lf.c, taken before potentially disruptive modifications
+lf2.h part of lf2.c
+lfmp - script that runs lf for colon delimited string of paths
+lfsort - script that creates output consisting of a stripped column that can be 
+sorted, and a second column that is the original output of lf. lfsort outputs 
+the second column after sorting by the first column.
+libs - script that uses ldconfig to probe /etc/ld.so.conf and derive a list of 
+library directories used by the dynamic linker.
