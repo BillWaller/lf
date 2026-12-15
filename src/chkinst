@@ -63,7 +63,7 @@ IFS="
 "
 for regex in $(echo '\/lf.1.gz$'); do
     if [ "$MANPATH" = "" ]; then
-        manpath >/dev/null 2>&1
+        MANPATH=$(manpath) >/dev/null 2>&1
     fi
     if [ "$MANPATH" = "" ]; then
         echo "manpath not found"

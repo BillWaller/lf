@@ -84,6 +84,7 @@ an error. Just subtract 1 from the find count to get an accurate result.
 1. We now use centiseconds (hundredths of a second) as the unit of time measurement for the benchmarks. That's because we used /bin/time, which reports elapsed time in centiseconds. In earlier benchmarks, we used milliseconds because centiseconds sounds odd, but we concluded that sounding odd was better than implying more precision than we actually had.
 1. fd was run after lf, just in case there was some caching effect, but
 it didn't seem to make much difference.
+5. These benchmarks were run with the script, benchlf, located in lf/src. It is a simple shell script that runs the three file finders in sequence and reports the results. It is not a rigorous benchmark, but it is sufficient to demonstrate the relative performance of the three file finders.
 
 ## Comparative Executable Sizes
 
