@@ -1,6 +1,10 @@
-// lf.h
-// Bill Waller 2026
-// tvx753bwlf
+/*  lf.h
+    lf - A lightning fast, lock-free, multi-threaded file finder for linux
+    Copyright © Bill Waller 2025, 2026
+    MIT_LICENSE
+    billxwaller@gmail.com
+    7t5v3xbwlf
+ */
 #pragma once
 #ifdef __cplusplus
 extern "C" {

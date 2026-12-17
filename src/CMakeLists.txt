@@ -1,3 +1,10 @@
+#   CMakeLists.txt
+#   lf - A lightning fast, lock-free, multi-threaded file finder for linux
+#   Copyright © Bill Waller 2025, 2026
+#   MIT_LICENSE
+#   billxwaller@gmail.com
+#   7t5v3xbwlf
+
 cmake_minimum_required(VERSION 3.15)
 project(lf
     VERSION 0.3.3

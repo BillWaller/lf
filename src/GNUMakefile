@@ -1,20 +1,22 @@
-# @file Makefile
-# @brief Makefile for lf file finder
-# @author Bill Waller
-# Copyright (c) 2026
-# MIT License
-# billxwaller@gmail.com
-# @date 2026-06-10
+#   Makefile
+#   lf - A lightning fast, lock-free, multi-threaded file finder for linux
+#   Copyright © Bill Waller 2025, 2026
+#   MIT_LICENSE
+#   billxwaller@gmail.com
+#   7t5v3xbwlf
 #
-BUILD_TYPE=Release
+# BUILD_TYPE=Release
 BUILD_TYPE=Debug
 # Uncomment the following line to enable thread sanitizer
 # Only use for debugging as it will slow down the build and execution
-# CC_EXTRA = -fsanitize=thread
+# CC_EXTRA=-fsanitize=thread
+# CC_EXTRA=-fsanitize=address
+# CC_EXTRA=-fno-eliminate-unused-debug-types
+# CC_EXTRA=-DF_VALGRIND
 EXP0=lf2
-EXP1=lf3
-EXP2=lf4
-EXP3=lf5
+# EXP1=lf3
+# EXP2=lf4
+EXP3=
 ifndef PREFIX
 	PREFIX=/usr/local
 endif
@@ -86,7 +88,6 @@ help:
 	@echo "  install_man   - Install Manual Pages"
 	@echo "  clean         - Remove build artifacts"
 	@echo "  uninstall     - Remove installed binaries and libraries"
-	@echo "  manifest      - Display manifest of installed files"
 	@echo "  valgrind      - run valgrind on selected executable"
 	@echo "  helgrind      - run helgrind on selected executable"
 
@@ -116,25 +117,28 @@ $(EXP3): $(EXP3).c $(EXP3).h
 whence:	whence.c
 	$(CC) 	$< -o $@
 
-lf.1.gz:	../docs/lf.md
-	pandoc -f markdown-smart -standalone --to man ../docs/lf.md -o lf.1
+lf.1.gz:	../docs/lf.1.md
+	pandoc -f markdown-smart -standalone --to man ../docs/lf.1.md -o lf.1
 	gzip -f lf.1
 
 clean:
 	rm -rf $(BINEXES) $(CFLOW_OUTPUT) .user_id .group_id core scan-build* \
-	manifest.txt manifest.ls perf.* x xx* *.[aeos] *.diff *.so \
+	perf.* x xx* *.[aeos] *.diff *.so \
 	*.cflow *.gc.. *.out *.1 *.1.gz CMakeFiles cmake_install.cmake \
-	   	CMakeCache.txt CMakefile CMAKE_BUILD_TYPE=Debug gdb.log
+	   	CMakeCache.txt CMakefile CMAKE_BUILD_TYPE=Debug gdb.log \
+		lf_[0-9]*.[ch] helgrind/helgrind_s[0-9].out helgrind/target \
+		lf.debug lf.help lf_debug lf_help \
+		      helgrind/helgrind.out perf.data*
 
-helgrind: lf4
-	valgrind --tool=helgrind --log-file=helgrind/helgrind.out -s ./lf4 -H
+helgrind:
+	valgrind --tool=helgrind --log-file=helgrind/helgrind.out -s ./lf -H
 
 valgrind: lf
 	valgrind -v \
 		--tool=memcheck \
 		--log-file=valgrind.out \
 		--leak-check=full \
-		--show-leak-kinds=definite \
+		--show-leak-kinds=all \
 		--show-reachable=no \
 		--num-callers=30 \
 		--leak-resolution=high \
@@ -142,18 +146,14 @@ valgrind: lf
 		--keep-debuginfo=yes \
 		--suppressions=valgrind.supp \
 		--gen-suppressions=all \
-		./lf -H
+		./lf -CA -H /home/bill
 
 install:
-	install -CDp	lf
-	install -CDp lf.1.gz	-t $(INSTALL_MAN_DIR)
-	./manifest.sh
-ifeq ($(DISPLAY_MANIFEST), 1)
-	cat manifest.txt
-endif
-
-manifest:
-	cat manifest.txt
+	install -CDp lf      -t $(INSTALL_BIN_DIR)
+	install -CDp lfmp    -t $(INSTALL_BIN_DIR)
+	install -CDp libs    -t $(INSTALL_BIN_DIR)
+	install -CDp lf.1.gz -t $(INSTALL_MAN_DIR)
+	install -CDp lfsort	 -t $(INSTALL_BIN_DIR)
 
 install_man:
 	install -CDp lf.1.gz	-t $(INSTALL_MAN_DIR)

@@ -1,10 +1,9 @@
-# @file Makefile
-# @brief Makefile for lf file finder
-# @author Bill Waller
-# Copyright (c) 2026
-# MIT License
-# billxwaller@gmail.com
-# @date 2026-06-10
+#   Makefile
+#   lf - A lightning fast, lock-free, multi-threaded file finder for linux
+#   Copyright © Bill Waller 2025, 2026
+#   MIT_LICENSE
+#   billxwaller@gmail.com
+#   7t5v3xbwlf
 #
 # BUILD_TYPE=Release
 BUILD_TYPE=Debug
