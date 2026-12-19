@@ -1,4 +1,4 @@
-/*  lf2.c
+/*  lf.c
     lf - A lightning fast, lock-free, multi-threaded file finder for linux
     Copyright © Bill Waller 2025, 2026
     MIT_LICENSE
@@ -56,12 +56,13 @@ struct tm tm_info;
 const char *argp_program_version = LF_VERSION;
 const char *argp_program_bug_address = "billxwaller@gmail.com";
 const char doc[] =
-    _("lf list files\nIf specified, DIRECTORY is the top-level directory to "
-      "search. REGULAR_EXPRESSION is a properly formatted regular expression "
-      "for which matching files will be listed.");
+    CYAN("lf list files\nIf specified, DIRECTORY is the top-level directory to "
+         "search. REGULAR_EXPRESSION is a properly formatted regular expression "
+         "for which matching files will be listed.");
 bool is_hidden(const char *);
 bool is_dirsys(const char *);
-static char args_doc[] = "[DIRECTORY] [REGULAR_EXPRESSION]";
+static char args_doc[] = "[\033[31mDIRECTORY\033[0m] [\033[31mREGULAR EXPRESSION\033[0m]";
+
 TerminationStatus termination_status;
 const char *log_s[] = {LOG_LEVEL_LIST(AS_STRINGS)};
 int stdin_fd, stdout_fd, stderr_fd, tty_fd, pipe_in, pipe_out;
@@ -187,48 +188,70 @@ unsigned char const lf_type_mask[15] = {
   │ ARGP_OPTIONS                                                 │
   ╰──────────────────────────────────────────────────────────────╯*/
 static struct argp_option options[] = {
-    {_("after"), 'a', _("time"), 0,
-     _("Last Modified after YYYY-MM-DDTHH:MM:SS"), 0},
-    {_("before"), 'b', _("time"), 0,
-     _("Last Modified before YYYY-MM-DDTHH:MM:SS"), 0},
-    {_("max_depth"), 'd', _("number"), 0, _("Depth into directory tree"), 0},
-    {_("depth_first"), 'W', _("bool"), 0, _("Depth first order (widdershins)"),
-     0},
-    {_("unlink"), 'U', _("bool"), 0, _("unlink (delete) implies depth_first"),
-     0},
-    {_("xdev"), 'x', _("bool"), 0, _("Do not traverse mount points"),
-     0},
-    {_("ere"), 'e', _("regex"), 0, _("Exclude regular expression"), 0},
-    {_("when_fast_output"), 'F', "ANT", OPTION_ARG_OPTIONAL, _("Fast output, A-Always (may overrun slow receiver), N-Never"), 0},
-    {_("ignore_case"), 'i', 0, 0, _("Search ignore case"), 0},
-    {_("include_perms"), 'p', _("sgrwx"), 0,
-     _("x-execute, w-write, r-read, s-setuid, g-setgid"), 0},
-    {_("re"), 'r', _("regex"), 0, _("Regular expression to search for"), 0},
-    {_("include_types"), 't', _("pcdbflsu"), 0,
-     _("p-pipe, c-character_dev, d-directory, b-block_dev, f-regular_file, "
-       "l-link, s-socket, u-unknown"),
-     0},
-    {_("file_size_min"), 's', _("size"), 0,
-     _("No Suffix-bytes, K-kilobytes, M-Megabytes, or G-Gigabytes"), 0},
-    {_("user"), 'u', _("user name"), 0, _("User Name of file owner "), 0},
-    {_("file_level_mask"), 'l', "2345EDAC", 0,
-     _("2- INFO, 3-ERROR, 4-DEBUG, 5-CYCLE, E-ENQUEUE, D-DEQUEUE, A-ALL, "
-       "C-COUNT_ERRORS"),
-     0},
-    {_("when_use_colors"), 'C', "ANT", OPTION_ARG_OPTIONAL, _("When use colors A=always, N=Never, T=Terminal"), 0},
-    {_("disp_level_mask"), 'D', "12345EDACO", 0,
-     _("1-CONFIG, 2- INFO, 3-ERROR, 4-DEBUG, 5-CYCLE, E-ENQUEUE, D-DEQUEUE, "
-       "A-ALL, C-COUNT_ERRORS, O-ONLY_ERRORS, T-THREADS, S-SPIN_COUNT"),
-     0},
-    {_("include_hidden"), 'H', "o", OPTION_ARG_OPTIONAL,
-     _("Include hidden files, d=suppress hidden directories, o=hidden only"), 0},
-    {_("follow_links"), 'L', 0, 0, _("Follow symbolic links"), 0},
-    {_("sort_reverse"), 'R', 0, 0, _("Sort in Reverse order"), 0},
-    {_("sort"), 'S', 0, 0, _("Sort in Ascending order"), 0},
-    {_("nthreads"), 'T', "threads", 0, _("Number of nthreads"), 0},
-    {_("count"), 'c', "s", OPTION_ARG_OPTIONAL,
-     _("Count (s only report count)"), 0},
-    {0}};
+
+    // General Options
+    {_(""), 0, 0, OPTION_DOC | OPTION_NO_USAGE, _(""), 00},
+    {"", 0, 0, OPTION_DOC | OPTION_NO_USAGE, ORANGE("GENERAL"), 01},
+    {"use_colors", 'C', "ANT", OPTION_ARG_OPTIONAL, GREEN("Use colors A=always, N=Never, T=Terminal"), 02},
+    {"count", 'c', 0, 0, GREEN("Count files"), 03},
+    {"fast_output", 'F', "ANT", OPTION_ARG_OPTIONAL,
+     GREEN("Fast output, A-Always may overrun slow receiver, N-Never"), 04},
+    {"nthreads", 'T', "threads", 0, GREEN("Number of threads"), 05},
+
+    // 1-Date Range
+    {_(""), 0, 0, OPTION_DOC | OPTION_NO_USAGE, _(""), 10},
+    {"", 0, 0, OPTION_DOC | OPTION_NO_USAGE, ORANGE("DATE RANGE"), 11},
+
+    {"after", 'a', _("time"), 0,
+     GREEN("Last Modified after YYYY-MM-DDTHH:MM:SS"), 12},
+    {"before", 'b', _("time"), 0,
+     GREEN("Last Modified before YYYY-MM-DDTHH:MM:SS"), 13},
+
+    // 2-Selection criteria
+    {_(""), 0, 0, OPTION_DOC | OPTION_NO_USAGE, _(""), 20},
+    {"", 0, 0, OPTION_DOC | OPTION_NO_USAGE, ORANGE("SELECTION CRITERIA"), 21},
+    {"max_depth", 'd', _("number"), 0, GREEN("Depth into directory tree"), 22},
+    {"include_hidden", 'H', "o", OPTION_ARG_OPTIONAL,
+     GREEN("Include hidden files, d=suppress hidden directories, o=hidden only"), 23},
+    {"ignore_case", 'i', 0, 0, GREEN("Search ignore case"), 24},
+    {"follow_links", 'L', 0, 0, GREEN("Follow symbolic links"), 25},
+    {"include_perms", 'p', _("sgrwx"), 0,
+     GREEN("x-execute, w-write, r-read, s-setuid, g-setgid"), 26},
+    {"file_size_min", 's', _("size"), 0,
+     GREEN("No Suffix-bytes, K-kilobytes, M-Megabytes, or G-Gigabytes"), 27},
+    {"include_types", 't', _("pcdbflsu"), 0,
+     GREEN("p-pipe, c-character_dev, d-directory, b-block_dev, f-regular_file, "
+           "l-link, s-socket, u-unknown"),
+     28},
+    {"user", 'u', _("user name"), 0, GREEN("User Name of file owner "), 29},
+    {"xdev", 'x', _("bool"), 0, GREEN("Do not traverse mount points"),
+     30},
+
+    // 4-regular expressions
+    {_(""), 0, 0, OPTION_DOC | OPTION_NO_USAGE, _(""), 40},
+    {"", 0, 0, OPTION_DOC | OPTION_NO_USAGE, ORANGE("REGULAR EXPRESSIONS"), 41},
+    {"re", 'r', _("regex"), 0, GREEN("Regular expression to search for"), 42},
+    {"ere", 'e', _("regex"), 0, GREEN("Regular expression to exclude"), 43},
+
+    // 6-Output
+    {_(""), 0, 0, OPTION_DOC | OPTION_NO_USAGE, _(""), 60},
+    {"", 0, 0, OPTION_DOC | OPTION_NO_USAGE, ORANGE("OUTPUT"), 61},
+    {"sort", 'S', 0, 0, GREEN("Sort in Ascending order"), 62},
+    {"sort_reverse", 'R', 0, 0, GREEN("Sort in Reverse order"), 63},
+
+    // 8-Logging
+    {_(""), 0, 0, OPTION_DOC | OPTION_NO_USAGE, _(""), 80},
+    {"", 0, 0, OPTION_DOC | OPTION_NO_USAGE, ORANGE("LOGGING"), 81},
+    {"disp_log", 'D', "CIE4YNDAOTSLZX", 0,
+     GREEN("C-CONFIG, I- INFO, E-ERROR, 4-DEBUG, Y-CYCLE, N-ENQUEUE, D-DEQUEUE, A-ALL, O-ONLY_ERRORS, T-THREADS, S-SPIN_COUNT, L-LOCAL_TIME, Z-ZULU_TIME, X-CODER_TIME"),
+     83},
+    {"file_log", 'l', "IE4YNDATSLZX", 0, GREEN("I- INFO, E-ERROR, 4-DEBUG, Y-CYCLE, N-ENQUEUE, D-DEQUEUE, A-ALL, L-LOCAL_TIME, Z-ZULU_TIME, X-CODER_TIME"),
+     82},
+    {_(""), 0, 0, OPTION_DOC | OPTION_NO_USAGE, _(""), 90},
+    {"", 0, 0, OPTION_DOC | OPTION_NO_USAGE, ORANGE("OTHER"), 91},
+
+    {0},
+};
 
 /*╭──────────────────────────────────────────────────────────────╮
   │ PARSE_OPT                                                    │
@@ -339,29 +362,30 @@ static error_t parse_opt(int key, char *arg, struct argp_state *state) {
         __G->ignore_case = true;
         break;
     case 'D':
-        // "1-CONFIG, 2-INFO, 3-ERROR, 4-DEBUG, 5-CYCLE, E-ENQUEUE
-        // D-DEQUEUE, A-ALL, C-COUNT_ERRORS, O-ONLY_ERRORS"
-        // "12345EDACO"
+        // C-CONFIG, I- INFO, E-ERROR, 4-DEBUG, Y-CYCLE, N-ENQUEUE, D-DEQUEUE,
+        // A-ALL, O-ONLY_ERRORS, T-THREADS, S-SPIN_COUNT
+        // L-LOCAL_TIME, Z-ZULU_TIME, X-CODER_TIME
+        // CIE4YNDAOTSLZX
         if (arg && arg[0] != '\0') {
             log_p = strdup(arg);
             while (log_p[i]) {
                 switch (log_p[i]) {
-                case '1': // CONFIG
+                case 'C': // CONFIG
                     __G->disp_level_mask |= ll_t[CONFIG].bits;
                     break;
-                case '2': // INFO:
+                case 'I': // INFO:
                     __G->disp_level_mask |= ll_t[INFO].bits;
                     break;
-                case '3': // ERROR
+                case 'E': // ERROR
                     __G->disp_level_mask |= ll_t[ERROR].bits;
                     break;
                 case '4': // DEBUG
                     __G->disp_level_mask |= ll_t[DEBUG].bits;
                     break;
-                case '5': // CYCLE
+                case 'Y': // CYCLE
                     __G->disp_level_mask |= ll_t[CYCLE].bits;
                     break;
-                case 'E': // ENQUEUE
+                case 'N': // ENQUEUE
                     __G->disp_level_mask |= ll_t[ENQUEUE].bits;
                     break;
                 case 'D': // DEQUEUE
@@ -370,9 +394,6 @@ static error_t parse_opt(int key, char *arg, struct argp_state *state) {
                 case 'A': // ALL
                     __G->disp_level_mask |= ll_t[ALL].bits;
                     break;
-                case 'C': // COUNT_ERRORS
-                    __G->disp_level_mask |= ll_t[COUNT_ERRORS].bits;
-                    break;
                 case '0':
                 case 'O': // ONLY_ERRORS
                     __G->only_errors = true;
@@ -380,6 +401,15 @@ static error_t parse_opt(int key, char *arg, struct argp_state *state) {
                     break;
                 case 'T': // THREAD_COUNT
                     __G->f_report_nthreads = true;
+                    break;
+                case 'L': // ALL
+                    __G->disp_timestamp_style = LOCAL_TIME;
+                    break;
+                case 'Z': // ALL
+                    __G->disp_timestamp_style = ZULU_TIME;
+                    break;
+                case 'X': // ALL
+                    __G->disp_timestamp_style = CODER_TIME;
                     break;
                 default:
                     break;
@@ -390,26 +420,27 @@ static error_t parse_opt(int key, char *arg, struct argp_state *state) {
         }
         break;
     case 'l':
-        // "          2-INFO, 3-ERROR, 4-DEBUG, 5-CYCLE, E-ENQUEUE
-        // D-DEQUEUE, A-ALL, C-COUNT_ERRORS, O-ONLY_ERRORS"
-        // "12345EDACO"
+        //           I- INFO, E-ERROR, 4-DEBUG, Y-CYCLE, N-ENQUEUE, D-DEQUEUE,
+        // A-ALL,                T-THREADS, S-SPIN_COUNT
+        // L-LOCAL_TIME, Z-ZULU_TIME, X-CODER_TIME
+        // .IE4YNDA.TSLZX
         if (arg && arg[0] != '\0') {
             log_p = strdup(arg);
             while (log_p[i]) {
                 switch (log_p[i]) {
-                case '2': // INFO:
+                case 'I': // INFO:
                     __G->file_level_mask |= ll_t[INFO].bits;
                     break;
-                case '3': // ERROR
+                case 'E': // ERROR
                     __G->file_level_mask |= ll_t[ERROR].bits;
                     break;
                 case '4': // DEBUG
                     __G->file_level_mask |= ll_t[DEBUG].bits;
                     break;
-                case '5': // CYCLE
+                case 'Y': // CYCLE
                     __G->file_level_mask |= ll_t[CYCLE].bits;
                     break;
-                case 'E': // ENQUEUE
+                case 'N': // ENQUEUE
                     __G->file_level_mask |= ll_t[ENQUEUE].bits;
                     break;
                 case 'D': // DEQUEUE
@@ -418,16 +449,17 @@ static error_t parse_opt(int key, char *arg, struct argp_state *state) {
                 case 'A': // ALL
                     __G->file_level_mask |= ll_t[ALL].bits;
                     break;
-                case 'C': // COUNT_ERRORS
-                    __G->file_level_mask |= ll_t[COUNT_ERRORS].bits;
-                    break;
-                case '0':
-                case 'O': // ONLY_ERRORS
-                    __G->only_errors = true;
-                    __G->file_level_mask |= ll_t[ONLY_ERRORS].bits;
-                    break;
                 case 'T': // THREAD_COUNT
                     __G->f_report_nthreads = true;
+                    break;
+                case 'L': // ALL
+                    __G->file_timestamp_style = LOCAL_TIME;
+                    break;
+                case 'Z': // ALL
+                    __G->file_timestamp_style = ZULU_TIME;
+                    break;
+                case 'X': // ALL
+                    __G->file_timestamp_style = CODER_TIME;
                     break;
                 default:
                     break;
@@ -534,14 +566,6 @@ static error_t parse_opt(int key, char *arg, struct argp_state *state) {
     case 'x':
         __G->xdev = true;
         break;
-    case 'y':
-        if (arg && arg[0] == 'Z')
-            __G->timestamp_style = ISO8601_ZULU;
-        else if (arg && arg[0] == 'L')
-            __G->timestamp_style = ISO8601_LOCAL;
-        else
-            __G->timestamp_style = CODER;
-        break;
     case ARGP_KEY_ARG:
         if (state->arg_num == 0 || state->arg_num == 1) {
             lfargs[state->arg_num] = arg;
@@ -596,7 +620,8 @@ int main(int argc, char **argv) {
     __G->include_types = 0;
     __G->sort = false;
     __G->sort_reverse = false;
-    __G->timestamp_style = CODER;
+    __G->file_timestamp_style = LOCAL_TIME;
+    __G->disp_timestamp_style = LOCAL_TIME;
     __G->include_hidden = false; // By default, hidden files are suppressed.
     __G->hidden_only = false;
     __G->flags |= LF_HIDE; // Turn hide flag on
@@ -626,6 +651,7 @@ int main(int argc, char **argv) {
 #endif
     char tmp_str[MAX_PATH_LEN];
     argp_parse(&argp, argc, argv, 0, 0, __G);
+
     if (lfargc > 0) {
         strnz__cpy(tmp_str, lfargs[0], MAXLEN - 1);
         expand_tilde(tmp_str, MAXLEN - 1);
@@ -686,7 +712,8 @@ int main(int argc, char **argv) {
         __G->rthreads = nprocs - (int)nthreads;
     }
     if (__G->f_report_nthreads)
-        fprintf(stderr, "Using %d nthreads, %d rthreads\n", __G->nthreads, __G->rthreads);
+        fprintf(stderr, "Using %d of %d threads\n",
+                __G->nthreads, __G->nthreads + __G->rthreads);
     if (__G->when_colors == 'A')
         __G->f_colors = true;
     else if (__G->when_colors == 'N')
@@ -867,18 +894,18 @@ void debug_out(GlobalContext *__G, int argc, char **argv) {
     fprintf(stderr, "\n\n");
     fprintf(stderr, "%s\n\n", LF_VERSION);
     fprintf(stderr, "%s\n", _("Display Log Level"));
-    fprintf(stderr, _("  1-config       %s\n"),
+    fprintf(stderr, _("  C-config       %s\n"),
             __G->disp_level_mask & ll_t[CONFIG].bits ? _("true")
                                                      : _("|    false"));
-    fprintf(stderr, _("  2-info         %s\n"),
+    fprintf(stderr, _("  I-info         %s\n"),
             __G->disp_level_mask & ll_t[INFO].bits ? _("true") : _("|    false"));
-    fprintf(stderr, _("  3-errors       %s\n"),
+    fprintf(stderr, _("  E-errors       %s\n"),
             __G->disp_level_mask & ll_t[ERROR].bits ? _("true") : _("|    false"));
     fprintf(stderr, _("  4-debug        %s\n"),
             __G->disp_level_mask & ll_t[DEBUG].bits ? _("true") : _("|    false"));
-    fprintf(stderr, _("  5-cycle        %s\n"),
+    fprintf(stderr, _("  Y-cycle        %s\n"),
             __G->disp_level_mask & ll_t[CYCLE].bits ? _("true") : _("|    false"));
-    fprintf(stderr, _("  E-enqueue      %s\n"),
+    fprintf(stderr, _("  N-enqueue      %s\n"),
             __G->disp_level_mask & ll_t[ENQUEUE].bits ? _("true")
                                                       : _("|    false"));
     fprintf(stderr, _("  D-dequeue      %s\n"),
@@ -887,9 +914,6 @@ void debug_out(GlobalContext *__G, int argc, char **argv) {
     fprintf(stderr, _("  A-all          %s\n"),
             __G->disp_level_mask & ll_t[ALL].bits ? _("true")
                                                   : _("|    false"));
-    fprintf(stderr, _("  C-count errors %s\n"),
-            __G->disp_level_mask & ll_t[COUNT_ERRORS].bits ? _("true")
-                                                           : _("|    false"));
     fprintf(stderr, _("  O-only errors  %s\n"),
             __G->disp_level_mask & ll_t[ONLY_ERRORS].bits ? _("true")
                                                           : _("|    false"));
@@ -899,7 +923,6 @@ void debug_out(GlobalContext *__G, int argc, char **argv) {
         fprintf(stderr, _("Max depth 0 (unlimited)\n\n"));
     else
         fprintf(stderr, _("Max depth %d\n\n"), __G->max_depth);
-    fprintf(stderr, _("Using %d threads\n\n"), __G->nthreads);
     fprintf(
         stderr,
         _("File types preceeded by an asterisk (\"*\") will be included:\n\n"));
@@ -975,7 +998,6 @@ void debug_out(GlobalContext *__G, int argc, char **argv) {
         fprintf(stderr, _("Sort output in ascending order.\n"));
     if (__G->sort_reverse)
         fprintf(stderr, _("Sort output in reverse order.\n"));
-    fprintf(stderr, "Data Sizes:\n\n");
     fprintf(stderr, "QueueNode size: %zu bytes\n", sizeof(QueueNode));
     return;
 }
@@ -1073,9 +1095,9 @@ bool run_lf(GlobalContext *__G, int argc, char **argv) {
     if (!S_ISDIR(sb.st_mode)) {
         ssnprintf(__G->log_record, MAX_LOG_REC_LEN - 1,
                   _("Warning: Base path '%s' is not a directory. No "
-                    "files will be found.\n"),
+                    "files will be found."),
                   __G->base_path);
-        fprintf(stderr, "%s\n", __G->log_record);
+        fprintf(stderr, "%s", __G->log_record);
         if (__G->f_logging)
             lf_log(ERROR, "%s", __G->log_record);
         termination_status = TS_ERROR;
@@ -1101,8 +1123,8 @@ bool run_lf(GlobalContext *__G, int argc, char **argv) {
         rc = pthread_create(&__G->threads[i], NULL, worker, __G);
         if (rc != 0) {
             if (__G->f_logging)
-                lf_log(ERROR, _("Error: Unable to create thread %d\n"), rc);
-            fprintf(stderr, _("Error: Unable to create thread %d\n"), rc);
+                lf_log(ERROR, _("Error: Unable to create thread %d"), rc);
+            fprintf(stderr, _("Error: Unable to create thread %d"), rc);
             __G->shut_down = 1;
             termination_status = TS_ERROR;
             goto endlf;
@@ -1531,7 +1553,7 @@ static inline bool node_alloc_bulk(GlobalContext *__G, uint32_t count, uint32_t 
     while (true) {
         uint32_t curr = (uint32_t)head;
         for (uint32_t i = 0; i < count; i++) {
-            if (__builtin_expect(curr == INVALID_NODE, 0)) {
+            if (unlikely(curr == INVALID_NODE)) {
                 return false; // Not enough free nodes; nothing popped so no rollback needed!
             }
             out_indices[i] = curr;
@@ -1540,10 +1562,7 @@ static inline bool node_alloc_bulk(GlobalContext *__G, uint32_t count, uint32_t 
 
         uint64_t tag = (head >> 32) + 1;
         uint64_t new_head = (tag << 32) | curr;
-        if (__builtin_expect(atomic_compare_exchange_weak_explicit(
-                                 &__G->free_head, &head, new_head,
-                                 memory_order_acquire, memory_order_relaxed),
-                             1)) {
+        if (likely(atomic_compare_exchange_weak_explicit(&__G->free_head, &head, new_head, memory_order_acquire, memory_order_relaxed))) {
             return true;
         }
 #if defined(__x86_64__)
@@ -1591,7 +1610,7 @@ static inline void node_free(GlobalContext *__G, uint32_t idx) {
  * @param count The number of QueueNodes to be freed.
  */
 static inline void node_free_bulk(GlobalContext *__G, const uint32_t *indices, uint32_t count) {
-    if (__builtin_expect(count == 0, 0))
+    if (unlikely(count == 0))
         return;
 
     // Link nodes locally (zero atomics, zero contention)
@@ -1606,10 +1625,7 @@ static inline void node_free_bulk(GlobalContext *__G, const uint32_t *indices, u
         atomic_store_explicit(&__G->queue[last].next_free, (uint32_t)head, memory_order_relaxed);
         uint64_t tag = (head >> 32) + 1;
         uint64_t new_head = (tag << 32) | first;
-        if (__builtin_expect(atomic_compare_exchange_weak_explicit(
-                                 &__G->free_head, &head, new_head,
-                                 memory_order_release, memory_order_relaxed),
-                             1)) {
+        if (likely(atomic_compare_exchange_weak_explicit(&__G->free_head, &head, new_head, memory_order_release, memory_order_relaxed))) {
             return;
         }
 #if defined(__x86_64__)
@@ -1650,10 +1666,10 @@ bool mpmc_enqueue(GlobalContext *__G, QueueNode *node, const char *path, size_t 
         } else { // Contended, try again
             pos = atomic_load_explicit(&__G->enqueue_pos, memory_order_relaxed);
         }
-        if (__builtin_expect(++spin_count > SPIN_LIMIT, 0))
+        if (unlikely(++spin_count > SPIN_LIMIT))
             return false;
         else {
-            if (__builtin_expect(spin_count > SPIN_LIMIT / 2, 0))
+            if (unlikely(spin_count > SPIN_LIMIT / 2))
                 sched_yield();
         }
 #if defined(__x86_64__)
@@ -1683,12 +1699,12 @@ bool mpmc_enqueue(GlobalContext *__G, QueueNode *node, const char *path, size_t 
  */
 bool mpmc_bulk_enqueue(GlobalContext *__G, ThreadLocal *__tl) {
     uint32_t count = __tl->stage_idx;
-    if (__builtin_expect(count == 0, 0)) {
+    if (unlikely(count == 0)) {
         return true;
     }
     uint32_t allocated_indices[STAGE_NODES];
     // 1. Atomically allocate all 'count' nodes in a single CAS (no rollback loop needed)
-    if (__builtin_expect(!node_alloc_bulk(__G, count, allocated_indices), 0)) {
+    if (unlikely(!node_alloc_bulk(__G, count, allocated_indices))) {
         return false;
     }
     // 2. Populate nodes (purely thread-local writes, zero atomics/branches
@@ -1710,7 +1726,7 @@ bool mpmc_bulk_enqueue(GlobalContext *__G, ThreadLocal *__tl) {
     for (uint32_t i = 0; i < count; i++) {
         uint32_t pos = start_pos + i;
         RingSlot *slot = &__G->ring[pos & QUEUE_MASK];
-        while (__builtin_expect(atomic_load_explicit(&slot->sequence, memory_order_acquire) != pos, 0)) {
+        while (unlikely(atomic_load_explicit(&slot->sequence, memory_order_acquire) != pos)) {
 #if defined(__x86_64__)
             __builtin_ia32_pause();
 #else
@@ -1731,18 +1747,17 @@ bool mpmc_dequeue(GlobalContext *__G, uint32_t *q_pos) {
     uint32_t pos = atomic_load_explicit(&__G->dequeue_pos, memory_order_relaxed);
     int spin_count = 0;
     while (true) {
-        if (__builtin_expect(atomic_load_explicit(&__G->shut_down, memory_order_relaxed), 0)) {
+        if (unlikely(atomic_load_explicit(&__G->shut_down, memory_order_relaxed))) {
             return false;
         }
         RingSlot *slot = &__G->ring[pos & QUEUE_MASK];
         uint32_t seq = atomic_load_explicit(&slot->sequence, memory_order_acquire);
         intptr_t diff = (intptr_t)seq - (intptr_t)(pos + 1);
 
-        if (__builtin_expect(diff == 0, 1)) {
-            if (__builtin_expect(atomic_compare_exchange_weak_explicit(
-                                     &__G->dequeue_pos, &pos, pos + 1,
-                                     memory_order_relaxed, memory_order_relaxed),
-                                 1)) {
+        if (likely(diff == 0)) {
+            if (likely(atomic_compare_exchange_weak_explicit(
+                    &__G->dequeue_pos, &pos, pos + 1,
+                    memory_order_relaxed, memory_order_relaxed))) {
                 *q_pos = slot->node_idx;
                 atomic_store_explicit(&slot->sequence, pos + QUEUE_NODES, memory_order_release);
                 return true;
@@ -1754,7 +1769,7 @@ bool mpmc_dequeue(GlobalContext *__G, uint32_t *q_pos) {
         }
         if (diff < 0) {
             uint32_t active_tasks = atomic_load_explicit(&__G->active_tasks, memory_order_acquire);
-            if (__builtin_expect(active_tasks == 0, 0)) {
+            if (unlikely(active_tasks == 0)) {
                 uint32_t check_pos = atomic_load_explicit(&__G->dequeue_pos, memory_order_acquire);
                 uint32_t check_seq = atomic_load_explicit(
                     &__G->ring[check_pos & QUEUE_MASK].sequence, memory_order_acquire);
@@ -1764,7 +1779,7 @@ bool mpmc_dequeue(GlobalContext *__G, uint32_t *q_pos) {
                     return false;
                 }
             }
-            if (__builtin_expect(++spin_count < 256, 1)) {
+            if (likely(++spin_count < 256)) {
 #if defined(__x86_64__)
                 __builtin_ia32_pause();
 #endif
@@ -1773,7 +1788,7 @@ bool mpmc_dequeue(GlobalContext *__G, uint32_t *q_pos) {
                 atomic_fetch_add_explicit(&__G->waiting_workers, 1, memory_order_acq_rel);
                 uint32_t shut_down = atomic_load_explicit(&__G->shut_down, memory_order_acquire);
                 active_tasks = atomic_load_explicit(&__G->active_tasks, memory_order_acquire);
-                if (__builtin_expect(!shut_down && active_tasks > 0, 1)) {
+                if (likely(!shut_down && active_tasks > 0)) {
                     futex_wait_epoch(__G, epoch);
                 }
                 atomic_fetch_sub_explicit(&__G->waiting_workers, 1, memory_order_relaxed);
@@ -1852,7 +1867,7 @@ void *worker(void *arg) {
             cum_path_len += __G->queue[parent_idx].name_len + 1;
             parent_idx = __G->queue[parent_idx].parent_idx;
         }
-        if (__builtin_expect(cum_path_len >= MAX_PATH_LEN, 0)) {
+        if (unlikely(cum_path_len >= MAX_PATH_LEN)) {
             atomic_fetch_sub_explicit(&__G->active_tasks, 1, memory_order_relaxed);
             continue;
         }
@@ -1990,6 +2005,7 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
             actual_type = entry->d_type;
             __tl->d_name_len = strlen(entry->d_name);
             __tl->effective_type = actual_type;
+            __tl->sb_cached = false;
             /*╭──────────────────────────────────────────────────────────────╮
               │ FILTER DIRECTORY ENTRIES                                     │
               ╰──────────────────────────────────────────────────────────────╯*/
@@ -2070,16 +2086,16 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
                     if (__G->f_logging) {
                         if ((__G->file_level_mask & ll_t[CYCLE].bits) ||
                             (__G->disp_level_mask & ll_t[CYCLE].bits)) {
-                            size_t len = readlinkat(__tl->dir_fd, entry->d_name, target_path,
-                                                    sizeof(target_path) - 1);
-                            if (len != (size_t)-1) {
+                            int len = readlinkat(__tl->dir_fd, entry->d_name, target_path,
+                                                 sizeof(target_path) - 1);
+                            if (len < 0) {
                                 target_path[len] = '\0';
                                 atomic_fetch_add_explicit(&__G->error_count, 1,
                                                           memory_order_relaxed);
-                                lf_log(ERROR, "READLINK_FAIL,%s/%s,%s\n",
+                                lf_log(ERROR, "READLINK_FAIL,%s/%s,%s",
                                        __tl->path, entry->d_name, strerror(errno));
                             }
-                            lf_log(CYCLE, "Target item: dev: %lu, ino: %lu, Name: %s/%s\n",
+                            lf_log(CYCLE, "Target item: dev: %lu, ino: %lu, Name: %s/%s",
                                    effective_dev, effective_ino, __tl->path, entry->d_name);
                         }
                     }
@@ -2183,7 +2199,7 @@ void flush_stage_buffer(GlobalContext *__G, ThreadLocal *__tl) {
         atomic_fetch_sub_explicit(&__G->active_tasks, __tl->stage_idx, memory_order_relaxed);
         atomic_fetch_add_explicit(&__G->error_count, 1, memory_order_relaxed);
         if (__G->f_logging)
-            lf_log(ERROR, "STAGE_ENQUEUE_FAIL,%s\n", __tl->path);
+            lf_log(ERROR, "STAGE_ENQUEUE_FAIL,%s", __tl->path);
     }
     __tl->stage_idx = 0;
 }
@@ -2229,14 +2245,14 @@ int print_file(GlobalContext *__G, ThreadLocal *__tl) {
         if (__G->suppress_types & lf_type_mask[__tl->effective_type])
             break;
         // Exclude non-matching files
-        if (__builtin_expect(__G->flags & LF_REGEX, 0)) {
+        if (unlikely(__G->flags & LF_REGEX)) {
             int reti = regexec(&__G->compiled_re, __tl->path, 0, NULL, 0);
             if (reti == REG_NOMATCH)
                 break;
             termination_status |= TS_MATCH;
         }
         // Exclude matching files
-        if (__builtin_expect(__G->flags & LF_EXC_REGEX, 0)) {
+        if (unlikely(__G->flags & LF_EXC_REGEX)) {
             int reti = regexec(&__G->compiled_ere, __tl->path, 0, NULL, 0);
             if (reti == 0) {
                 termination_status |= TS_MATCH;
@@ -2244,16 +2260,14 @@ int print_file(GlobalContext *__G, ThreadLocal *__tl) {
             }
         }
         //  Exclude files not owned by specified user
-        if (__builtin_expect(__G->flags & LF_USER, 0)) {
-            if (!__tl->sb_cached) {
-                if (stat(__tl->path, __tl->sb) == 0) {
-                    __tl->sb_cached = true;
-                    if (__tl->sb->st_uid != __G->user_id)
-                        break;
-                }
+        if (unlikely(__G->flags & LF_USER)) {
+            if (!__tl->sb_cached && stat(__tl->path, __tl->sb) == 0) {
+                __tl->sb_cached = true;
             }
+            if (__tl->sb->st_uid != __G->user_id)
+                break;
         }
-        if (__builtin_expect(__G->include_perms, 0)) {
+        if (unlikely(__G->include_perms)) {
             if (!__tl->sb_cached && stat(__tl->path, __tl->sb) == 0) {
                 __tl->sb_cached = true;
                 if ((__G->include_perms & LF_IRUSR) && !(__tl->sb->st_mode & S_IRUSR))
@@ -2272,40 +2286,40 @@ int print_file(GlobalContext *__G, ThreadLocal *__tl) {
                     break;
             }
         }
-        if (__builtin_expect(__G->before, 0)) { // Last file modification
+        if (unlikely(__G->before)) { // Last file modification
             if (!__tl->sb_cached && stat(__tl->path, __tl->sb) == 0) {
                 __tl->sb_cached = true;
                 if (__tl->sb->st_mtime >= __G->before)
                     break;
             }
         }
-        if (__builtin_expect(__G->after, 0)) { // Last file modification
+        if (unlikely(__G->after)) { // Last file modification
             if (!__tl->sb_cached && stat(__tl->path, __tl->sb) == 0) {
                 __tl->sb_cached = true;
                 if (__tl->sb->st_mtime <= __G->after)
                     break;
             }
         }
-        if (__builtin_expect(__G->file_size_min, 0)) {
+        if (unlikely(__G->file_size_min)) {
             if (!__tl->sb_cached && stat(__tl->path, __tl->sb) == 0) {
                 __tl->sb_cached = true;
                 if (__tl->sb->st_size <= __G->file_size_min)
                     break;
             }
         }
-        if (__builtin_expect(__G->only_errors, 0))
+        if (unlikely(__G->only_errors))
             break;
         atomic_fetch_add(&__G->file_count, 1);
         char *path = __tl->path;
         size_t path_len = __tl->path_len;
-        if (__builtin_expect(__G->count_silently, 0))
+        if (unlikely(__G->count_silently))
             break;
         if (path_len > 2 && path[0] == '.' && path[1] == '/') {
             path += 2;
             path_len -= 2;
         }
-        if (__builtin_expect(path_len > 0, 1)) {
-            if (__builtin_expect(__tl->f_colors, 0)) {
+        if (likely(path_len > 0)) {
+            if (unlikely(__tl->f_colors)) {
                 // fprintf(stderr, "--->%s<--->%s<---\n", path, __tl->d_name);
                 append_output_buffer_with_color(__G, __tl, path, path_len);
             } else
@@ -2329,15 +2343,17 @@ int print_file(GlobalContext *__G, ThreadLocal *__tl) {
  * @param __G Pointer to the global context containing timestamp style settings.
  * @param log_ctx Pointer to the log context where the timestamp will be stored.
  */
-void iso8601_timestamp(GlobalContext *__G, LogCtx *log_ctx) {
+void iso8601_timestamp(GlobalContext *__G, LogCtx *log_ctx, bool local) {
     char buf[64];
     time_t tm = time(NULL);
-    struct tm *tp =
-        __G->timestamp_style == ISO8601_LOCAL ? localtime(&tm) : gmtime(&tm);
-    if (__G->timestamp_style == ISO8601_LOCAL)
+    struct tm *tp;
+    if (local) {
+        tp = localtime(&tm);
         strftime(buf, 64, _("%Y-%m-%dT%H:%M:%S%z"), tp);
-    else
+    } else {
+        tp = gmtime(&tm);
         strftime(buf, 64, _("%Y-%m-%dT%H:%M:%SZ"), tp);
+    }
     ssnprintf(log_ctx->time_buf, 64, "[%s]", buf);
     return;
 }
@@ -2614,8 +2630,8 @@ void log_open(GlobalContext *__G, LogCtx *log_ctx, size_t thread_id) {
     strnz__cpy(cmenu_user, p, MAXLEN - 1);
     if (ttyname_r(STDERR_FILENO, ttyname, sizeof(ttyname)) == 0)
         if (__G->f_logging)
-            lf_log(ALL, _("Lf_Log started by user %s, thread %lu, on terminal '%s'"),
-                   cmenu_user, thread_id, ttyname);
+            if (__G->file_level_mask)
+                lf_log(ALL, _("Lf_Log started by user %s, thread %lu, on terminal '%s'"), cmenu_user, thread_id, ttyname);
     return;
 }
 /**
@@ -2651,28 +2667,46 @@ void rmet_write(GlobalContext *__G,
         perror("Failed to write atomic rmet record");
     return;
 }
-/**
- * @brief Write a log message to the log file and/or display based on the specified level.
- *
- * This function checks the logging level against the global context's file and display
- * level masks. If the level is enabled, it formats the log message with a timestamp,
- * file name, function name, and line number, and writes it to the log file and/or
- * standard error output.
- *
- * @param level The logging level (e.g., ERROR, INFO, DEBUG).
- * @param __G Pointer to the global context containing logging settings.
- * @param log_ctx Pointer to the log context for timestamping.
- * @param file The source file name where the log message originated.
- * @param func The function name where the log message originated.
- * @param line The line number in the source file where the log message originated.
- * @param fmt The format string for the log message (like printf).
- * @param ... Additional arguments for formatting the log message.
- */
-void log_write(const ll_e level, GlobalContext *__G, LogCtx *log_ctx, const char *file,
-               const char *func, const int line, const char *fmt, ...) {
-    if (!(__G->file_level_mask & ll_t[level].bits) &&
-        !(__G->disp_level_mask & ll_t[level].bits))
+void log_write_disp(const ll_e level, GlobalContext *__G, LogCtx *log_ctx, const char *file,
+                    const char *func, const int line, const char *fmt, ...) {
+    if (!(__G->disp_level_mask & ll_t[level].bits))
         return;
+    va_list args;
+    va_start(args, fmt);
+    switch (__G->disp_timestamp_style) {
+    case ZULU_TIME:
+        iso8601_timestamp(__G, log_ctx, false);
+        break;
+    case LOCAL_TIME:
+        iso8601_timestamp(__G, log_ctx, true);
+        break;
+    case CODER_TIME:
+        coders_timestamp(log_ctx);
+        break;
+    case TIMESTAMP_STYLE_COUNT:
+        break;
+    }
+    char log_record[MAX_LOG_REC_LEN];
+    ssnprintf(log_record, sizeof(log_record), "%s[%s%-8s%s]<%s:%-12s:%5d> ",
+              log_ctx->time_buf, ll_t[level].SGR, ll_t[level].name, ANSI_RESET,
+              file, func, line);
+    size_t len = strlen(log_record);
+    vssnprintf(log_record + len, sizeof(log_record) - len, fmt, args);
+    len = strlen(log_record);
+    log_record[len++] = '\n';
+    if (__G->disp_level_mask & ll_t[level].bits) {
+        if (write(__G->err_fd, log_record, len) == -1)
+            perror("Failed to write atomic error record");
+        va_end(args);
+        return;
+    }
+}
+
+void log_write_file(const ll_e level, GlobalContext *__G, LogCtx *log_ctx, const char *file,
+                    const char *func, const int line, const char *fmt, ...) {
+    if (!(__G->file_level_mask & ll_t[level].bits))
+        return;
+
     va_list args;
     va_start(args, fmt);
     if ((__G->file_level_mask & ll_t[level].bits) && __G->log_fd == -1)
@@ -2691,12 +2725,14 @@ void log_write(const ll_e level, GlobalContext *__G, LogCtx *log_ctx, const char
         rename(__G->log_file_spec, old_archive);
         log_open(__G, log_ctx, log_ctx->thread_id);
     }
-    switch (__G->timestamp_style) {
-    case ISO8601_ZULU:
-    case ISO8601_LOCAL:
-        iso8601_timestamp(__G, log_ctx);
+    switch (__G->file_timestamp_style) {
+    case ZULU_TIME:
+        iso8601_timestamp(__G, log_ctx, false);
         break;
-    case CODER:
+    case LOCAL_TIME:
+        iso8601_timestamp(__G, log_ctx, true);
+        break;
+    case CODER_TIME:
         coders_timestamp(log_ctx);
         break;
     case TIMESTAMP_STYLE_COUNT:
@@ -2714,13 +2750,8 @@ void log_write(const ll_e level, GlobalContext *__G, LogCtx *log_ctx, const char
         if (write(__G->log_fd, log_record, len) == -1)
             perror("Failed to write atomic log record");
     }
-    if (__G->disp_level_mask & ll_t[level].bits) {
-        if (write(__G->err_fd, log_record, len) == -1)
-            perror("Failed to write atomic error record");
-        va_end(args);
-        return;
-    }
 }
+
 /*╭──────────────────────────────────────────────────────────────╮
   │ PARSE_LOCAL_DATETIME                                         │
   ╰──────────────────────────────────────────────────────────────╯*/

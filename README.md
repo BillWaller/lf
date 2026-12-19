@@ -371,3 +371,10 @@ or code editor to build and run lf, and to debug and profile it.
 
 The restriction of ~10 million files has been removed.
 
+```
+lf - A lightning fast, lock-free, multi-threaded file finder for linux
+Copyright © Bill Waller 2025, 2026
+MIT_LICENSE
+billxwaller@gmail.com
+7t5v3xbwlf
+```

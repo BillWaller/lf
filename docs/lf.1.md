@@ -4,6 +4,7 @@ section: 1
 header: User Manuals
 footer: C-Menu Version 0.2.9
 author: Bill Waller
+license: MIT
 date: June 2026
 ---
 
@@ -13,16 +14,18 @@ lf - lightning find
 
 # SYNOPSIS
 
-lf [-iLRS?V] [-a time] [-b time] [-c[s]] [-d number] [-D 123456789]
-[-e regex] [-E file_spec] [-H[o]] [-p sgrwx] [-r regex] [-s size]
-[-t pcdbflsu] [-T threads] [-u user name] [--after=time]
-[--before=time] [--count[=s]] [--max_depth=number]
-[--debug=123456789] [--ere=regex] [--error_file_spec=file_spec]
-[--include_hidden[=o]] [--ignore_case] [--follow_links]
-[--include_perms=sgrwx] [--re=regex] [--sort_reverse]
-[--file_size_min=size] [--sort] [--include_types=pcdbflsu]
-[--nthreads=threads] [--user=user name] [--help] [--usage]
-[--version] [DIRECTORY] [REGULAR_EXPRESSION]
+Usage: lf [-ciLSR?V] [-C[ANT]] [-F[ANT]] [-T threads] [-a time] [-b time]
+            [-d number] [-H[o]] [-p sgrwx] [-s size] [-t pcdbflsu]
+            [-u user name] [-x bool] [-r regex] [-e regex] [-l IE4YNDATSLZX]
+            [-D CIE4YNDAOTSLZX] [--use_colors[=ANT]] [--count]
+            [--fast_output[=ANT]] [--nthreads=threads] [--after=time]
+            [--before=time] [--max_depth=number] [--include_hidden[=o]]
+            [--ignore_case] [--follow_links] [--include_perms=sgrwx]
+            [--file_size_min=size] [--include_types=pcdbflsu] [--user=user
+            name] [--xdev=bool] [--re=regex] [--ere=regex] [--sort]
+            [--sort_reverse] [--file_log=IE4YNDATSLZX]
+            [--disp_log=CIE4YNDAOTSLZX] [--help] [--usage] [--version]
+            [[31mDIRECTORY[0m] [[31mREGULAR EXPRESSION[0m]
 
 # DESCRIPTION
 
@@ -331,7 +334,7 @@ the following command:
 
     Debug option arguments may be combined in any order. For example, if
     you want to examine a directory tree for bad and problem links, you
-    would use -D5 or -D58.
+    would use -DB or -DBO.
 
 
 -l, --file_log=IE4YNDATSLZX
@@ -365,7 +368,7 @@ the following command:
 
     Debug option arguments may be combined in any order. For example, if
     you want to examine a directory tree for bad and problem links, you
-    would use -D5 or -D58.
+    would use -DB or -DBO.
 
 # OTHER OPTIONS
 
@@ -501,7 +504,69 @@ fd in a script, you should be aware that lf and fd omit hidden files and directo
 
 # EXAMPLES
 
-To list the bill_ui_*.log files in the /tmp directory:
+Find has an option, "-xtype" that allows you to find broken symbolic links. The following command finds all broken symbolic links in the current directory and its subdirectories:
+
+```bash
+find . -xtype l
+```
+
+lf can do the same thing, with the following command:
+
+```bash
+lf -DBO
+```
+
+The "-D" option tells lf to display error messages.
+The "B" argument to the "-D" option tells lf to display error messages about broken symbolic links.
+The "O" argument to the "-D" option tells lf to display only files with errors,
+and because the "B" option is specified, only broken symbolic links will be displayed.
+
+The following directory contains badlink1, and badlink2, which are broken
+symbolic links, and cyclic, which is a symbolic link that points to its parent.
+
+```bash
+bill@bw1(1)src▶./lf lftest
+lftest/badlink1
+lftest/badlink2
+lftest/cyclic
+```
+
+```bash
+bill@bw1(1)src▶./lf -DB lftest
+
+[2026-12-19T13:01:35-0600][BADLINK ]<lf.c:finder      : 2147> lftest/badlink1,No such file or directory BADLINK: Target does not exist
+
+[2026-12-19T13:01:35-0600][BADLINK ]<lf.c:finder      : 2147> lftest/badlink2,No such file or directory BADLINK: Target does not exist
+
+lftest/badlink1
+lftest/badlink2
+lftest/cyclic/
+```
+
+With the -DB option, lf prints error messages about the broken symbolic links, and lists the broken links and the cyclic link.
+
+```bash
+bill@bw1(1)src▶./lf -DBO lftest
+lftest/badlink1
+lftest/badlink2
+```
+
+But, with the -DBO option, lf prints only the broken symbolic links, and does not print any error messages or the cyclic link.
+
+```bash
+bill@bw1(1)src▶./lf -DYO lftest
+lftest/cyclic/
+```
+
+To list all links in /usr/lib64 that point to nowhere:
+
+```
+lf -L -DBO /usr/lib64
+/usr/lib64/libetestserverutils.so
+/usr/lib64/abiword-3.0/liburing-ffi.so
+```
+
+First, list the bill_ui_*.log files in the /tmp directory using ls:
 
     ls -l /tmp/bill_ui_*.log
     -rw-r--r-- 1 bill bill 1758 Oct  8 22:34 /tmp/bill_ui_20261008223442.log
@@ -510,8 +575,8 @@ To list the bill_ui_*.log files in the /tmp directory:
     -rw-r--r-- 1 bill bill 1242 Oct  8 22:48 /tmp/bill_ui_20261008224854.log
     -rw-r--r-- 1 bill bill 1242 Oct  8 22:51 /tmp/bill_ui_20261008225104.log
 
-List all files in the /tmp directory that have a modification time between 22:35
-and 22:50 on October 8, 2026 using lf:
+
+That was ls, not lf. We did that so you could reference the date-times. Now list all files in the /tmp directory that have a modification time between 22:35 and 22:50 on October 8, 2026 using lf:
 
     lf /tmp -a 2026-10-08T22:35:00 -b 2026-10-08T22:50:00 | sort
     /tmp/bill_ui_20261008224347.log
@@ -548,22 +613,6 @@ List all files in the /home directory that were modified after January 1, 2025:
 List all files in the /usr directory that are owned by the user "bill":
 
     lf -u bill /usr
-
-List only broken or cyclic symbolic links:
-
-    -D5 tells lf to print messages about broken symbolic links.
-    -DO tells lf to print only error messages.
-    Option arguments may be combined in any order. For example:
-
-    lf -L -DO5 /path/to/directory
-
-    Sample output:
-
-    [2026-12-13T16:53:53Z][CYCLE   ]<lf.c:finder      : 2079> Target item: dev: 66309, ino: 5122318, Name: ./debug/debug
-
-    NOTE: Always delete the link listed on the left, not the target on the right.
-    -D5O is the preferred way to find broken or cyclic symbolic links.
-    The 5 tells lf to report bad links and 8 to only report errors.
 
 List all files in the /tmp directory that are symbolic links:
 
@@ -638,3 +687,11 @@ FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR C
 # SEE ALSO
 
 C-Menu Menu, Form, Pick, View, RSH, C-Keys
+
+```
+lf - A lightning fast, lock-free, multi-threaded file finder for linux
+Copyright © Bill Waller 2025, 2026
+MIT License
+billxwaller@gmail.com
+7t5v3xbwlf
+```

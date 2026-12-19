@@ -1,9 +1,15 @@
 #!/usr/bin/env bash
 # benchlf
 # relative performance of top file finders, find, fd, and lf
+# lf - A lightning fast, lock-free, multi-threaded file finder for linux
+# Copyright © Bill Waller 2025, 2026
+# MIT_LICENSE
+# billxwaller@gmail.com
+# 7t5v3xbwlf
+
 directory="/home/bill"
 
-a[0]="find $directory"
+a[0]="find -O3 $directory"
 a[1]="./lf -F -H $directory"
 a[2]="fd . -H -I $directory"
 PUT="./lf"

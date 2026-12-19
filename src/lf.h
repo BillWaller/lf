@@ -158,13 +158,16 @@ extern "C" {
     X(ERROR)              \
     X(DEBUG)              \
     X(CYCLE)              \
+    X(BADLINK)            \
     X(ENQUEUE)            \
     X(DEQUEUE)            \
     X(ALL)                \
+    X(THREADS)            \
     X(COUNT_ERRORS)       \
     X(ONLY_ERRORS)        \
     X(SPIN_COUNT)         \
-    X(STAGING)
+    X(STAGING)            \
+    X(UNMASKABLE)
 typedef enum : uint16_t { LOG_LEVEL_LIST(AS_ENUM) LOG_LEVEL_COUNT } ll_e;
 typedef struct {
     char key;
@@ -319,6 +322,11 @@ typedef enum {
     F_F6,      // 13
     F_UNKNOWN, // 14
 } F_Type;
+enum symlink_mode {
+    SYM_P,
+    SYM_H,
+    SYM_L
+};
 /*
     dirent d_type to lf_type reference
     ------------------------   --------------------
@@ -539,6 +547,7 @@ typedef struct {
     unsigned char effective_type;
     char *dir_buf;
     LogCtx log_ctx;
+    char emsg[MAXLEN];
 } ThreadLocal;
 /*╭──────────────────────────────────────────────────────────────╮
   │ GLOBAL CONTEXT                                               │
@@ -611,6 +620,7 @@ typedef struct {
     regex_t compiled_ere;
     unsigned char include_perms;
     unsigned char include_types;
+    unsigned char include_xtypes;
     unsigned char suppress_types;
     int output_type;
     char when_fast_output;
@@ -629,6 +639,8 @@ typedef struct {
     bool include_hidden;
     bool hidden_only;
     bool follow_links;
+    bool cycle_check;
+    bool badlink_check;
     int disp_timestamp_style;
     int file_timestamp_style;
     ll_e disp_level_mask;
@@ -640,8 +652,8 @@ typedef struct {
 } GlobalContext;
 
 // LOG LEVELS
-// 1-CONFIG, 2- INFO, 3-ERROR, 4-DEBUG, 5-CYCLE, 6-QUEUE, 7-ONLY_ERRORS,
-// 8-COUNT_ERRORS, 9-ALL, S-SPIN_COUNT, T-STAGE
+// C-CONFIG, I- INFO, E-ERROR, 4-DEBUG, Y-CYCLE, B-BADLINK,
+// N-ENQUEUE, D-DEQUEUE, A-ALL, O-ONLY_ERRORS, T-THREADS, S- SPIN_COUNT
 #define print_file_type(mask, lf_type, dt_type, name)                             \
     {                                                                             \
         fprintf(stderr, "%c %08b (%3d) %08b (%2d) %s\n",                          \
@@ -769,16 +781,16 @@ void log_write_file(const ll_e level, GlobalContext *__G, LogCtx *log_ctx, const
  * @param fmt The format string for the log message.
  * @param ... Additional arguments to be formatted into the log message.
  */
-#define lf_log(level, fmt, ...)                                               \
-    {                                                                         \
-        if (__G->disp_level_mask & ll_t[level].bits) {                        \
-            log_write_disp(level, __G, log_ctx, __FILE__, __func__, __LINE__, \
-                           fmt, ##__VA_ARGS__);                               \
-        }                                                                     \
-        if (__G->file_level_mask & ll_t[level].bits) {                        \
-            log_write_file(level, __G, log_ctx, __FILE__, __func__, __LINE__, \
-                           fmt, ##__VA_ARGS__);                               \
-        }                                                                     \
+#define lf_log(level, fmt, ...)                                     \
+    {                                                               \
+        if (__G->disp_level_mask & ll_t[level].bits) {              \
+            log_write_disp(level, __G, log_ctx, __FILE__, __func__, \
+                           __LINE__, fmt, ##__VA_ARGS__);           \
+        }                                                           \
+        if (__G->file_level_mask & ll_t[level].bits) {              \
+            log_write_file(level, __G, log_ctx, __FILE__, __func__, \
+                           __LINE__, fmt, ##__VA_ARGS__);           \
+        }                                                           \
     }
 void rmet_write(GlobalContext *__G, char *obj_name, void *obj_addr, size_t obj_size);
 /**

@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
-
-# NAME:        lfmp.sh
-# DESCRIPTION: lf multi-path using colon-separated paths
-# AUTHOR:      Bill Waller <billxwaller@gmail.com>
-# DATE:        2026-10-02
-# VERSION:     1.0.0
+# lf - A lightning fast, lock-free, multi-threaded file finder for linux
+# Copyright © Bill Waller 2025, 2026
+# MIT_LICENSE
+# billxwaller@gmail.com
+# 7t5v3xbwlf
 
 usage() {
     cat <<EOF

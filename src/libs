@@ -1,5 +1,11 @@
 #!/usr/bin/env bash
-# print lib directories from /etc/ld.so.conf and its includes
+# print lib directories from /etc/ld.so.conf and its includes using ldconfig
+# lf - A lightning fast, lock-free, multi-threaded file finder for linux
+# Copyright © Bill Waller 2025, 2026
+# MIT_LICENSE
+# billxwaller@gmail.com
+# 7t5v3xbwlf
+
 read_conf() {
     for line in $(sed 's/^\s*//
     s/\#.*$//
@@ -16,6 +22,7 @@ read_conf() {
     done
 }
 libs() {
+    #   Could do this with read_conf, but ldconfig is faster and more reliable
     #   for dir in $(read_conf /etc/ld.so.conf); do
     #       if [ "$path" = "" ]; then
     #           path=$dir
