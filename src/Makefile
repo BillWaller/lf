@@ -154,6 +154,7 @@ install:
 	install -CDp libs    -t $(INSTALL_BIN_DIR)
 	install -CDp lf.1.gz -t $(INSTALL_MAN_DIR)
 	install -CDp lfsort	 -t $(INSTALL_BIN_DIR)
+	./chkinst Makefile $(PREFIX)
 
 install_man:
 	install -CDp lf.1.gz	-t $(INSTALL_MAN_DIR)

@@ -127,6 +127,13 @@ cmake --build build
 sudo cmake --install build
 ```
 
+4. If you want to make sure that the lf you just installed is the same one in
+   your PATH, from lf/src, run the following command:
+
+```bash
+    which lf
+```
+
 ---
 
 - To install lf in a custom path (the PREFIX variable from your Makefile), swap step 1 with:
