@@ -1,1 +1,1 @@
-gdb -x cmds.gdb -q --args ./lf -DBO lftest
+gdb -x cmds.gdb -q --args ./lf -DY lftest

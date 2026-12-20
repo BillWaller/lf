@@ -533,11 +533,8 @@ lftest/cyclic
 
 ```bash
 bill@bw1(1)src▶./lf -DB lftest
-
 [2026-12-19T13:01:35-0600][BADLINK ]<lf.c:finder      : 2147> lftest/badlink1,No such file or directory BADLINK: Target does not exist
-
 [2026-12-19T13:01:35-0600][BADLINK ]<lf.c:finder      : 2147> lftest/badlink2,No such file or directory BADLINK: Target does not exist
-
 lftest/badlink1
 lftest/badlink2
 lftest/cyclic/
@@ -560,11 +557,60 @@ lftest/cyclic/
 
 To list all links in /usr/lib64 that point to nowhere:
 
-```
+```bash
 lf -L -DBO /usr/lib64
 /usr/lib64/libetestserverutils.so
 /usr/lib64/abiword-3.0/liburing-ffi.so
 ```
+
+Now, here's something you can't do with find or fd. You can use lf to list all cyclic symbolic links in a directory tree.
+
+The following command lists all files in the lftest directory, and prints an
+error message to standard error about the cyclic link. The other two files in
+the directory are broken symbolic links, and are listed without error messages.
+
+```bash
+bill@bw1(0)src▶./lf -DY lftest
+[2026-12-19T22:38:43-0600][CYCLE   ]<lf.c:finder      : 2209> Target item: dev: 66309, ino: 5122521, Name: lftest/cyclic
+lftest/badlink1
+lftest/badlink2
+```
+
+Or, you can use the following command direct errors to lftest.err
+
+```bash
+bill@bw1(0)src▶./lf -DY lftest 2>lftest.err
+lftest/badlink1
+lftest/badlink2
+lftest/cyclic/
+
+cat lftest.err
+[2026-12-19T23:11:57-0600][CYCLE]<lf.c:finder      : 2204> Target item: dev: 66309, ino: 5122521, Name: lftest/cyclic
+```
+
+If you want to list only the cyclic symbolic links that you can use as input for xargs or a script, you can use the following command:
+
+```bash
+bill@bw1(0)src▶./lf -DYO lftest
+lftest/cyclic/
+```
+
+If you want to list both badlinks and cyclic links, with errors directed to
+lftest.err, use the following command:
+
+```bash
+bill@bw1(0)src▶./lf -DYO lftest 2>lftest.err
+lftest/badlink1
+lftest/badlink2
+lftest/cyclic/
+
+cat lftest.err
+[2026-12-19T23:11:57-0600][BADLINK]<lf.c:finder      : 2147> lftest/badlink1,No such file or directory BADLINK: Target does not exist
+[2026-12-19T23:11:57-0600][BADLINK]<lf.c:finder      : 2147> lftest/badlink2,No such file or directory BADLINK: Target does not exist
+[2026-12-19T23:11:57-0600][CYCLE]<lf.c:finder      : 2204> Target item: dev: 66309, ino: 5122521, Name: lftest/cyclic
+```
+
+More on Date Ranges
 
 First, list the bill_ui_*.log files in the /tmp directory using ls:
 

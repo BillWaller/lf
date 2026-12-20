@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# benchlf
+# relative performance of top file finders, find, fd, and lf
+# lf - A lightning fast, lock-free, multi-threaded file finder for linux
+# Copyright © Bill Waller 2025, 2026
+# MIT_LICENSE
+# billxwaller@gmail.com
+# 7t5v3xbwlf
+
+directory="/home/bill"
+
+a[0]="find -O3 $directory"
+a[1]="./lf -F -H $directory"
+PUT="./lf"
+flag=""
+red="[0;31m"
+green="[0;32m"
+reset="[0m"
+echo baseline find, fd
+for i in "${!a[@]}"; do
+    echo ------------------------------------------------
+    CommandStr="${a[$i]}"
+    Command=$(echo $CommandStr | cut -d' ' -f1)
+    echo $CommandStr
+    outfile="$Command.out"
+    if [ "$flag" = "c" ]; then
+        /bin/time -o time.out $CommandStr >$outfile
+        wc -l $outfile | cut -d' ' -f1 >wc.out
+    else
+        /bin/time -o time.out $CommandStr | wc -l >wc.out
+    fi
+    grep -v "^Command" time.out
+    if [ "$Command" = "find" ]; then
+        expected=$(cat wc.out)
+        expected=$(($expected - 1))
+        echo "found $(cat wc.out) files"
+    else
+        if [ "expected" = "" ]; then
+            echo found $(cat wc.out) files
+        else
+            echo -n "expected $expected files, "
+            if [ "$expected" = "$(cat wc.out)" ]; then
+                echo "found $(cat wc.out) files"
+            else
+                echo "$red"found $(cat wc.out) files"$reset"
+            fi
+        fi
+    fi
+done
+rm time.out wc.out
+exit 0
+echo ================================================
+CommandStr="$PUT -H $directory"
+for i in 6 7 8 9 10 11 12 13 14 15 16; do
+    echo $CommandStr -T$i
+    /bin/time -o time.out $CommandStr -T$i | wc -l >wc.out 2>&1
+    grep -v "^Command" time.out
+    echo -n "expected $expected, "
+    if [ "$expected" = "$(cat wc.out)" ]; then
+        echo "found $(cat wc.out) files"
+    else
+        echo "$red"found $(cat wc.out) files"$reset"
+    fi
+    echo ------------------------------------------------
+done
+rm time.out wc.out

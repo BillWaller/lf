@@ -2144,7 +2144,7 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
                             print_file(__G, __tl);
                             __tl->path[__tl->parent_path_len] = '\0';
                         } else
-                            lf_log(BADLINK, _("%s/%s,%s BADLINK: %s\n"), __tl->path, entry->d_name,
+                            lf_log(BADLINK, _("%s/%s,%s BADLINK: %s"), __tl->path, entry->d_name,
                                    strerror(errno), __tl->emsg);
                     } else {
                         effective_ino = __tl->sb->st_ino;
@@ -2176,7 +2176,7 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
                         target_path[len] = '\0';
                         atomic_fetch_add_explicit(&__G->error_count, 1,
                                                   memory_order_relaxed);
-                        if (__G->only_errors) {
+                        if (__G->only_errors && __G->badlink_check) {
                             build_path(__tl, entry->d_name);
                             print_file(__G, __tl);
                             __tl->path[__tl->parent_path_len] = '\0';
@@ -2200,15 +2200,13 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
                         atomic_fetch_add_explicit(&__G->error_count, 1,
                                                   memory_order_relaxed);
                         f_build_path = false;
-                        if (__G->only_errors) {
-                            build_path(__tl, entry->d_name);
-                            print_file(__G, __tl);
-                            __tl->path[__tl->parent_path_len] = '\0';
-
-                        } else {
+                        if (!__G->only_errors) {
                             lf_log(CYCLE, "Target item: dev: %lu, ino: %lu, Name: %s/%s",
                                    effective_dev, effective_ino, __tl->path, entry->d_name);
                         }
+                        build_path(__tl, entry->d_name);
+                        print_file(__G, __tl);
+                        __tl->path[__tl->parent_path_len] = '\0';
                     }
                     if (!__G->follow_links)
                         continue;
@@ -2726,9 +2724,8 @@ void log_open(GlobalContext *__G, LogCtx *log_ctx, size_t thread_id) {
     char *p = getenv(_("USER"));
     strnz__cpy(cmenu_user, p, MAXLEN - 1);
     if (ttyname_r(STDERR_FILENO, ttyname, sizeof(ttyname)) == 0)
-        if (__G->f_logging)
-            if (__G->file_level_mask)
-                lf_log(ALL, _("Lf_Log started by user %s, thread %lu, on terminal '%s'"), cmenu_user, thread_id, ttyname);
+        if (__G->f_logging && __G->disp_level_mask)
+            lf_log(ALL, _("Lf_Log started by user %s, thread %lu, on terminal '%s'"), cmenu_user, thread_id, ttyname);
     return;
 }
 /**
@@ -2792,7 +2789,7 @@ void log_write_disp(const ll_e level, GlobalContext *__G, LogCtx *log_ctx, const
     len = strlen(log_record);
     log_record[len++] = '\n';
     if ((level == UNMASKABLE) || __G->disp_level_mask & ll_t[level].bits) {
-        if (write(__G->err_fd, log_record, len) == -1)
+        if (write(STDERR_FILENO, log_record, len) == -1)
             perror("Failed to write atomic error record");
         va_end(args);
         return;

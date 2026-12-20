@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+# chkinst
+# check lf installation for missing and duplicate executables
+# This script checks if the lf executables, man pages, and libraries are correctly installed in the specified prefix directory and are the first in the PATH, MANPATH, and LIBPATH respectively.
+perror() {
+    echo $red$1$reset
+}
+exit_code=0
+red='[0;31m'
+green='[0;32m'
+reset='[0m'
+from="command line"
+PREFIX=/usr/local
+if [ "$#" == "2" ] && [ "$1" == "Makefile" ]; then
+    from="$1"
+    shift
+fi
+if [ "$#" == "1" ]; then
+    if [ -d "$1" ]; then
+        PREFIX=$1
+        echo using PREFIX=$PREFIX from $from
+    else
+        echo "Prefix directory $1 does not exist"
+        echo "Usage: $0 <prefix>"
+        exit 1
+    fi
+else
+    if [ "$LF_HOME" != "" ]; then
+        if [ -d "$LF_HOME" ]; then
+            PREFIX=$LF_HOME
+            echo using PREFIX=$PREFIX from LF_HOME environment variable
+        else
+            echo "LF_HOME directory $LF_HOME does not exist"
+            echo "Usage: $0 <prefix>"
+            exit 1
+        fi
+    else
+        if [ "$PREFIX" != "" ]; then
+            if [ -d "$PREFIX" ]; then
+                echo using PREFIX=$PREFIX from environment variable
+            else
+                echo "PREFIX directory $PREFIX does not exist"
+                echo "Usage: $0 <prefix>"
+                exit 1
+            fi
+        else
+            echo "No prefix specified on command line and LF_HOME environment variable not set"
+            echo "Usage: $0 <prefix>"
+            exit 1
+        fi
+    fi
+fi
+IFS="
+"
+for file in $(echo "lf"); do
+    install_path=$PREFIX/bin/$file
+    found_path=$(whence $file)
+    if [ "$install_path" != "$found_path" ]; then
+        perror $red$install_path not first in PATH$reset
+        exit_code=1
+    else
+        echo $install_path ok
+    fi
+done
+IFS="
+"
+for file in $(echo "lf.1.gz"); do
+    if [ "$MANPATH" = "" ]; then
+        MANPATH=$(manpath) >/dev/null 2>&1
+    fi
+    if [ "$MANPATH" = "" ]; then
+        echo "manpath not found"
+        exit 1
+    fi
+    install_path=$PREFIX/man/man1/$file
+    x_path=$(./lfmp $MANPATH $file 2>/dev/null | sed -n '1p')
+    if [ $install_path != $x_path ]; then
+        perror $red$x_path not first in MANPATH$reset
+        exit_code=1
+    else
+        echo $x_path ok
+    fi
+done
+exit 0
+IFS="
+"
+for file in $(echo "libcm.so"); do
+    install_path=$PREFIX/lib64/$file
+    lib_path=$(./lfmp $(libs) $file 2>/dev/null 2>&1 | sed -n '1p')
+    lib_base=$(basename $lib_path)
+    if [[ "${lib_base:0:8}" != "$file" ]]; then
+        perror $red$lib_path not first in LIBPATH$reset
+        exit_code=1
+    else
+        echo $lib_path ok
+    fi
+done
+if [ "$exit_code" == "1" ]; then
+    perror $red"lf installation check failed"$reset
+else
+    echo $green"lf installation check passed"$reset
+fi

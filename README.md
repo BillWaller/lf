@@ -1,111 +1,75 @@
 ![lf A New Lightning Fast File Finder](screenshots/lf_banner.png)
 
+<!-- mtoc-start -->
+
+* [lf](#lf)
+  * [File Finders - The Contenders](#file-finders---the-contenders)
+    * [find (GNU findutils) version 4.11.0](#find-gnu-findutils-version-4110)
+    * [fd version 10.5.0](#fd-version-1050)
+    * [lf version 0.3.3](#lf-version-033)
+  * [Summary of The Three File Finders](#summary-of-the-three-file-finders)
+    * [How can lf be so fast?](#how-can-lf-be-so-fast)
+  * [lf Help](#lf-help)
+  * [What Does lf Stand For?](#what-does-lf-stand-for)
+  * [Building lf](#building-lf)
+  * [Augmentation](#augmentation)
+  * [lf Examples:](#lf-examples)
+    * [Short format sorted](#short-format-sorted)
+    * [Long format sorted](#long-format-sorted)
+    * [lf as Pick input](#lf-as-pick-input)
+    * [lf with C-Menu Pick](#lf-with-c-menu-pick)
+      * [lf and Pick with Rustlings Exercises](#lf-and-pick-with-rustlings-exercises)
+      * [lf and Pick with Gimp](#lf-and-pick-with-gimp)
+  * [Benchmarks](#benchmarks)
+  * [Benchmark Comparison - Set A](#benchmark-comparison---set-a)
+    * [A1 - find /home/bill](#a1---find-homebill)
+    * [A2 - ./lf -F -H /home/bill](#a2---lf--f--h-homebill)
+    * [A3 - fd . -H -I /home/bill](#a3---fd---h--i-homebill)
+  * [Benchmark Comparison - Set B](#benchmark-comparison---set-b)
+    * [B1 - find /home/bill](#b1---find-homebill)
+    * [B2 - ./lf -F -H /home/bill](#b2---lf--f--h-homebill)
+    * [B3 - fd . -H -I /home/bill](#b3---fd---h--i-homebill)
+  * [Benchmark Notes and Disclaimer](#benchmark-notes-and-disclaimer)
+  * [Comparative Executable Sizes](#comparative-executable-sizes)
+    * [Find](#find)
+    * [fd](#fd)
+  * [For Advanced Developers](#for-advanced-developers)
+    * [lf Memory and Thread Safety](#lf-memory-and-thread-safety)
+    * [-fsanitize=thread and -fsanitize=address](#-fsanitizethread-and--fsanitizeaddress)
+    * [Valgrind and Helgrind](#valgrind-and-helgrind)
+    * [Helgrind Condensed Format](#helgrind-condensed-format)
+    * [Logging](#logging)
+    * [Build Shortcuts](#build-shortcuts)
+  * [Limitations](#limitations)
+
+<!-- mtoc-end -->
+
 # lf
 
 ## File Finders - The Contenders
 
 ### find (GNU findutils) version 4.11.0
 
-Considered to be the Gold standard, Find It is the most widely used file finder. It is rock-solid reliable and the most feature rich of the three file finders. For a single-threaded application, it is surprisingly fast. It's command line syntax can be complicated and somewhat unwieldy, especially for new users.
+Considered to be the Gold standard, Find It is the most widely used file finder on the planet. It's rock-solid stability and exceptional speed for a single-threaded finder make it the top choice of millions of users worldwide. Find is a great choice when reliability, compatibility, and a full set of features is important. Literally every Unix and Linux distribution ships with find, and it is the default file finder on most systems. No matter which distribution you use, many if its scripts and utilities rely on find. This is what you call a no-brainer. You must have find installed on your system, and that is not debatable. You might as well embrace it.
+
 
 ### fd version 10.5.0
 
-A modern and capable alternative to find, fd is written in Rust and is designed to be fast and user-friendly. It has a simpler syntax and is easier to use than find. Renowned for its incredible speed, fd is a popular choice for developers and system administrators who appreciate the time value of compute.
+A modern and capable alternative to find, fd is written in Rust and is designed to be fast and user-friendly. fd's command line syntax is different from find, and it is much easier to learn and use, yet it also has a rich feature set. It is a good choice for users who want a fast, multi-threaded file finder. Renowned for its incredible speed, fd is a popular choice for developers and system administrators who appreciate the time value of compute. Don't overlook one of fd's most outstanding feature, and that is its ability to ignore files and directories that are specified in .gitignore files. This makes it a good choice for developers who want to search for files in a git repository without having to worry about the files that are ignored by git.
 
 ### lf version 0.3.3
 
-lf is a new file finder with a user-friendly command line syntax and rich feature set. lf can be used as a drop-in replacement for find and fd. Nearing the absolute limits of the machine, lf is ten times faster than find and three times faster than fd. lf is, hands-down, the fastest file finder on the planet.
+We can't rely on the next generation of hardware to magically make our software faster. If we want more for our money, we must recapture some of our hardware investment through software performance. It's not just about how long it takes a particular program to run, but how reducing the load frees up system resources so every other program can run faster. The hardware has carried the software for too long, and it's time for the software to carry the hardware. 
 
-## Benchmark Comparison - Set A
+We saw an opportunity using landmark C23 tools, to create a file finder that is ten times faster than find and three times faster than fd. That was the easy part. Because the competition is so good, it had to be easy to use, reliable, and useful. And because SSD's are no longer cheap, it is Just as important that it is small, and not just small, but ultra-small. We wanted a file finder so small it could be easily installed on any system, and would consume minimal disk space and memory. If we could do that, we knew it would be a winner. We concentrated on building and streamlining rock-solid core-logic, packed in the most advanced software technologies, and optimized it to be extremely performant.
 
+At the present time, lf conspicuously does not have an ignore files feature, and it's not because we don't think it's a good feature. We simply haven't settled on a design, and there are several ways we can go. We expect to add an ignore files in the not too distant future, but we will choose right over fast. In the meantime, there is certainly nothing wrong with fd if you need an ignore files feature. fd's ignore files feature is a well-designed and widely used implementation.
 
-| Run | Command               | Centiseconds | CPU% | Memory | Faults | Files   |
-| --- | --------------------- | ------------ | ---- | ------ | ------ | ------- |
-| A1  | find /home/bill       | 86           | 99   | 35,108 | 12,116 | 451,127 |
-| A3  | fd . -H -I /home/bill | 28           | 567  | 46,828 | 13,412 | 451,126 |
-| A2  | lf -F -H /home/bill   | 7            | 1038 | 62,348 | 998    | 451,126 |
+lf provides an extremely useful and unique feature, the ability check for and report cyclic symbolic links while traversing directories, with barely any impact on performance. If you have ever had a cyclic symbolic link in your directory tree, you know how frustrating it can be to have a file finder get stuck in an infinite loop. Cyclic symbolic links are a common problem, and they can be difficult to detect. If you want a file finder that can perform a complete and thorough scan of your directory tree, reporting not only links to nowhere, but cyclic symbolic links as well, then you will want lf.
 
+## Summary of The Three File Finders
 
-### A1 - find /home/bill
-
-0.40user 0.45system 0:00.86elapsed 99%CPU (0avgtext+0avgdata 35108maxresident)k
-0inputs+0outputs (0major+12116minor)pagefaults 0swaps
-found 451127 files
-
-### A2 - ./lf -F -H /home/bill
-
-0.19user 0.59system 0:00.07elapsed 1038%CPU (0avgtext+0avgdata 62348maxresident)k
-0inputs+0outputs (0major+998minor)pagefaults 0swaps
-expected 451126 files, found 451126 files
-
-### A3 - fd . -H -I /home/bill
-
-0.93user 0.67system 0:00.28elapsed 567%CPU (0avgtext+0avgdata 46828maxresident)k
-0inputs+0outputs (0major+13412minor)pagefaults 0swaps
-expected 451126 files, found 451126 files
-
-## Benchmark Comparison - Set B
-
-This second set demonstrates the variability that should be expected when running
-benchmarks on a multi-tasking operating system. The results are similar to the first set, but the times are slightly different. This is due to the fact that the operating system is running other processes in the background, which can affect performance measurement.
-
-
-| Run | Command               | Centiseconds | CPU% | Memory | Faults | Files   |
-| --- | --------------------- | ------------ | ---- | ------ | ------ | ------- |
-| B1  | find /home/bill       | 75          | 99   | 35,244 | 12,231 | 456,485 |
-| B3  | fd . -H -I /home/bill | 24          | 582  | 50,404 | 12,931 | 456,484 |
-| B2  | lf -F -H /home/bill   | 6           | 1028 | 62,472 | 966    | 456,484 |
-
-
-### B1 - find /home/bill
-
-0.34user 0.40system 0:00.75elapsed 99%CPU (0avgtext+0avgdata 35244maxresident)k
-0inputs+0outputs (0major+12231minor)pagefaults 0swaps
-found 456485 files
-
-### B2 - ./lf -F -H /home/bill
-
-0.17user 0.53system 0:00.06elapsed 1028%CPU (0avgtext+0avgdata 62472maxresident)k
-0inputs+0outputs (0major+966minor)pagefaults 0swaps
-expected 456484 files, found 456484 files
-
-### B3 - fd . -H -I /home/bill
-
-0.80user 0.59system 0:00.24elapsed 582%CPU (0avgtext+0avgdata 50404maxresident)k
-0inputs+0outputs (0major+12931minor)pagefaults 0swaps
-expected 456484 files, found 456484 files
-
-## Benchmark Notes and Disclaimer
-
-1. find counts the root directory as a file, while fd and lf do not. This
-accounts for the one-file difference in the file counts. This is not necessarily
-an error. Just subtract 1 from the find count to get an accurate result.
-1. By default, fd ignores errors, while find and lf report errors to stderr so that they do not get mixed in with normal output on stdout. A permission denied error, for example,  means that the user running the command does not have permission to access the directory. This is helpful information for the user, as it indicates that there may be files in that directory that are not being counted.
-1. We now use centiseconds (hundredths of a second) as the unit of time measurement for the benchmarks. That's because we used /bin/time, which reports elapsed time in centiseconds. In earlier benchmarks, we used milliseconds because centiseconds sounds odd, but we concluded that sounding odd was better than implying more precision than we actually had.
-1. fd was run after lf, just in case there was some caching effect, but
-it didn't seem to make much difference.
-5. These benchmarks were run with the script, benchlf, located in lf/src. It is a simple shell script that runs the three file finders in sequence and reports the results. It is not a rigorous benchmark, but it is sufficient to demonstrate the relative performance of the three file finders.
-
-## Comparative Executable Sizes
-
-
-| Binary | Size in Bytes | Notes    |
-| ------ | ------------- | -------- |
-| find   | 221,480       | stripped |
-| fd     | 3,644,336     | stripped |
-| lf     | 75,456        | stripped |
-
-
-### Find
-
-The find executable is more than three times the size of lf. That is neither
-objectionable nor surprising, given the incredibly generous feature set of find.
-
-### fd
-
-Notice that the fd executable is roughly 60 times that of lf. That is a significant difference in size, ~and it is a testament to the efficiency of the lf implementation~ \[sic\]. I had to strike the second part of that sentence because someone might not realize that it was tongue-in-cheek. However, the first part of that sentence is true. The size differential here has little to do with coding efficiency. It's simply because fd was written in Rust and lf was written in C.
-
-Don't get me wrong. I read the Rust book and worked all of the Rustlings exercises more than once. I have written several programs from scratch in Rust. Rust is a great language, but in its present state, it is not ideal for low-level system engineering applications such as file finders. One needs only to extrapolate the size of a Linux Kernel written in Rust to see that.
+At the present time, each of these three file finders is at their lowest price ever, exactly $0.00, and they come with a money-back guarantee. Get all three file finders and try them out for yourself. You will find that each one has its own strong points. You will be pleasantly surprised at how fast they are, and you will be able to compare their features and performance for yourself.
 
 ------------------------------------------------
  
@@ -113,6 +77,7 @@ Don't get me wrong. I read the Rust book and worked all of the Rustlings exercis
 
 Some of the optimizations that make lf so fast:
 
+* Written in C23, the latest version of the C programming language
 * Vyukov lock-free MPMC ring buffer
 * Atomic Compare and Switch (CAS) logic
 * Spin-locks with exponential backoff
@@ -241,6 +206,106 @@ a pick window previews each file in a separate window as you move the selector b
 ```
 
 ![lf with pick](screenshots/View_Photos.png)
+
+## Benchmarks
+
+Always take benchmarks with a grain of salt. The results can vary depending on the hardware, operating system, and other factors. The following benchmarks were run on a Linux system with a 16 × Intel® Xeon® CPU E5-2670 0 @ 2.60GHz with 32 GiB of RAM and an Intel Optane NVMEe drive.
+
+
+## Benchmark Comparison - Set A
+
+
+| Run | Command               | Centiseconds | CPU% | Memory | Faults | Files   |
+| --- | --------------------- | ------------ | ---- | ------ | ------ | ------- |
+| A1  | find /home/bill       | 86           | 99   | 35,108 | 12,116 | 451,127 |
+| A3  | fd . -H -I /home/bill | 28           | 567  | 46,828 | 13,412 | 451,126 |
+| A2  | lf -F -H /home/bill   | 7            | 1038 | 62,348 | 998    | 451,126 |
+
+
+### A1 - find /home/bill
+
+0.40user 0.45system 0:00.86elapsed 99%CPU (0avgtext+0avgdata 35108maxresident)k
+0inputs+0outputs (0major+12116minor)pagefaults 0swaps
+found 451127 files
+
+### A2 - ./lf -F -H /home/bill
+
+0.19user 0.59system 0:00.07elapsed 1038%CPU (0avgtext+0avgdata 62348maxresident)k
+0inputs+0outputs (0major+998minor)pagefaults 0swaps
+expected 451126 files, found 451126 files
+
+### A3 - fd . -H -I /home/bill
+
+0.93user 0.67system 0:00.28elapsed 567%CPU (0avgtext+0avgdata 46828maxresident)k
+0inputs+0outputs (0major+13412minor)pagefaults 0swaps
+expected 451126 files, found 451126 files
+
+## Benchmark Comparison - Set B
+
+This second set demonstrates the variability that should be expected when running
+benchmarks on a multi-tasking operating system. The results are similar to the first set, but the times are slightly different. This is due to the fact that the operating system is running other processes in the background, which can affect performance measurement.
+
+
+| Run | Command               | Centiseconds | CPU% | Memory | Faults | Files   |
+| --- | --------------------- | ------------ | ---- | ------ | ------ | ------- |
+| B1  | find /home/bill       | 75          | 99   | 35,244 | 12,231 | 456,485 |
+| B3  | fd . -H -I /home/bill | 24          | 582  | 50,404 | 12,931 | 456,484 |
+| B2  | lf -F -H /home/bill   | 6           | 1028 | 62,472 | 966    | 456,484 |
+
+
+### B1 - find /home/bill
+
+0.34user 0.40system 0:00.75elapsed 99%CPU (0avgtext+0avgdata 35244maxresident)k
+0inputs+0outputs (0major+12231minor)pagefaults 0swaps
+found 456485 files
+
+### B2 - ./lf -F -H /home/bill
+
+0.17user 0.53system 0:00.06elapsed 1028%CPU (0avgtext+0avgdata 62472maxresident)k
+0inputs+0outputs (0major+966minor)pagefaults 0swaps
+expected 456484 files, found 456484 files
+
+### B3 - fd . -H -I /home/bill
+
+0.80user 0.59system 0:00.24elapsed 582%CPU (0avgtext+0avgdata 50404maxresident)k
+0inputs+0outputs (0major+12931minor)pagefaults 0swaps
+expected 456484 files, found 456484 files
+
+## Benchmark Notes and Disclaimer
+
+1\. find counts the root directory as a file, while fd and lf do not. This
+accounts for the one-file difference in the file counts. This is not necessarily
+an error. Just subtract 1 from the find count to get an accurate result.
+
+2\. By default, fd ignores errors, while find and lf report errors to stderr so that they do not get mixed in with normal output on stdout. A permission denied error, for example,  means that the user running the command does not have permission to access the directory. This is helpful information for the user, as it indicates that there may be files in that directory that are not being counted.
+
+3\. We now use centiseconds (hundredths of a second) as the unit of time measurement for the benchmarks. That's because we used /bin/time, which reports elapsed time in centiseconds. In earlier benchmarks, we used milliseconds because centiseconds sounds odd, but we concluded that sounding odd was better than implying more precision than we actually had.
+
+4\. fd was run after lf, just in case there was some caching effect, but
+it didn't seem to make much difference.
+
+5\. These benchmarks were run with the script, benchlf, located in lf/src. It is a simple shell script that runs the three file finders in sequence and reports the results. It is not a rigorous benchmark, but it is sufficient to demonstrate the relative performance of the three file finders.
+
+## Comparative Executable Sizes
+
+
+| Binary | Size in Bytes | Notes    |
+| ------ | ------------- | -------- |
+| find   | 221,480       | stripped |
+| fd     | 3,644,336     | stripped |
+| lf     | 75,456        | stripped |
+
+
+### Find
+
+The find executable is more than three times the size of lf. That is neither
+objectionable nor surprising, given the incredibly generous feature set of find.
+
+### fd
+
+This is the one thing about fd that is a little surprising. Notice that the fd executable is roughly 60 times that of lf. That is a significant difference in size, ~and it is a testament to the efficiency of the lf implementation~ \[sic\]. I struck the second part of that sentence for fear someone might not realize it was tongue-in-cheek. However, the first part is true. The size differential here has nothing to do with programmer skill or coding efficiency. It's simply because fd was written in Rust and lf was written in C.
+
+Don't get me wrong. I read the Rust book and worked all of the Rustlings exercises more than once. I have written several programs from scratch in Rust. Rust is a great language, but in its present state, it is not ideal for low-level system engineering applications such as file finders. One needs only to extrapolate the size of a Linux Kernel written in Rust to see that.
 
 ## For Advanced Developers
 
