@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
+# fmt_helgrind.sh
+# v1.0.0
+# A script to format Valgrind's Helgrind output into a more readable format
+# lf - A lightning fast, lock-free, multi-threaded file finder for linux
+# Copyright © Bill Waller 2025, 2026
+# MIT License
+# billxwaller@gmail.com
+# 7t5v3xbwlf
 
-# NAME:        fmt_helgrnd.sh
-# DESCRIPTION: format helgrind output
-# AUTHOR:      Bill Waller <billxwaller@gmail.com>
-# DATE:        2026-11-07
-# VERSION:     1.0.0
 #
 # This script formats the output of Valgrind's Helgrind tool into a more
 # readable format. It processes the helgrind.out file and generates a condensed

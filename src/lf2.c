@@ -1,4 +1,5 @@
-/*  lf.c
+/*  lf2.c
+    lf2 main source file
     lf - A lightning fast, lock-free, multi-threaded file finder for linux
     Copyright © Bill Waller 2025, 2026
     MIT License

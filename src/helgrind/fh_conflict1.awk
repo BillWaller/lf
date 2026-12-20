@@ -2,6 +2,12 @@
 # helgrind.awk
 # Bill Waller 2026
 # an AWK script to reformat helgrind output
+# lf - A lightning fast, lock-free, multi-threaded file finder for linux
+# Copyright © Bill Waller 2025, 2026
+# MIT License
+# billxwaller@gmail.com
+# 7t5v3xbwlf
+
 
 BEGIN {
     c_context = 0

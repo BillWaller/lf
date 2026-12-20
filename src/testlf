@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# benchlf
-# relative performance of top file finders, find, fd, and lf
+# testlf
+# test suite for lf
 # lf - A lightning fast, lock-free, multi-threaded file finder for linux
 # Copyright © Bill Waller 2025, 2026
-# MIT_LICENSE
+# MIT License
 # billxwaller@gmail.com
 # 7t5v3xbwlf
 

@@ -1,3 +1,10 @@
+# fh_errs.awk
+# format error messages
+# lf - A lightning fast, lock-free, multi-threaded file finder for linux
+# Copyright © Bill Waller 2025, 2026
+# MIT License
+# billxwaller@gmail.com
+# 7t5v3xbwlf
 
 BEGIN {
 begin = 1

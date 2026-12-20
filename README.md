@@ -1,16 +1,9 @@
 ![lf A New Lightning Fast File Finder](screenshots/lf_banner.png)
 
+
 <!-- mtoc-start -->
 
 * [lf](#lf)
-  * [File Finders - The Contenders](#file-finders---the-contenders)
-    * [find (GNU findutils) version 4.11.0](#find-gnu-findutils-version-4110)
-    * [fd version 10.5.0](#fd-version-1050)
-    * [lf version 0.3.3](#lf-version-033)
-  * [Summary of The Three File Finders](#summary-of-the-three-file-finders)
-    * [How can lf be so fast?](#how-can-lf-be-so-fast)
-  * [lf Help](#lf-help)
-  * [What Does lf Stand For?](#what-does-lf-stand-for)
   * [Building lf](#building-lf)
   * [Augmentation](#augmentation)
   * [lf Examples:](#lf-examples)
@@ -20,6 +13,15 @@
     * [lf with C-Menu Pick](#lf-with-c-menu-pick)
       * [lf and Pick with Rustlings Exercises](#lf-and-pick-with-rustlings-exercises)
       * [lf and Pick with Gimp](#lf-and-pick-with-gimp)
+  * [lf Help](#lf-help)
+  * [How can lf be so fast?](#how-can-lf-be-so-fast)
+  * [What Does lf Stand For?](#what-does-lf-stand-for)
+  * [File Finders - A brief Comparison of Find, fd, and lf](#file-finders---a-brief-comparison-of-find-fd-and-lf)
+    * [find (GNU findutils) version 4.11.0](#find-gnu-findutils-version-4110)
+    * [fd version 10.5.0](#fd-version-1050)
+    * [lf version 0.3.3](#lf-version-033)
+  * [Summary of The Three File Finders](#summary-of-the-three-file-finders)
+  * [Why lf?](#why-lf)
   * [Benchmarks](#benchmarks)
   * [Benchmark Comparison - Set A](#benchmark-comparison---set-a)
     * [A1 - find /home/bill](#a1---find-homebill)
@@ -45,63 +47,6 @@
 <!-- mtoc-end -->
 
 # lf
-
-## File Finders - The Contenders
-
-### find (GNU findutils) version 4.11.0
-
-Considered to be the Gold standard, Find It is the most widely used file finder on the planet. It's rock-solid stability and exceptional speed for a single-threaded finder make it the top choice of millions of users worldwide. Find is a great choice when reliability, compatibility, and a full set of features is important. Literally every Unix and Linux distribution ships with find, and it is the default file finder on most systems. No matter which distribution you use, many if its scripts and utilities rely on find. This is what you call a no-brainer. You must have find installed on your system, and that is not debatable. You might as well embrace it.
-
-
-### fd version 10.5.0
-
-A modern and capable alternative to find, fd is written in Rust and is designed to be fast and user-friendly. fd's command line syntax is different from find, and it is much easier to learn and use, yet it also has a rich feature set. It is a good choice for users who want a fast, multi-threaded file finder. Renowned for its incredible speed, fd is a popular choice for developers and system administrators who appreciate the time value of compute. Don't overlook one of fd's most outstanding feature, and that is its ability to ignore files and directories that are specified in .gitignore files. This makes it a good choice for developers who want to search for files in a git repository without having to worry about the files that are ignored by git.
-
-### lf version 0.3.3
-
-We can't rely on the next generation of hardware to magically make our software faster. If we want more for our money, we must recapture some of our hardware investment through software performance. It's not just about how long it takes a particular program to run, but how reducing the load frees up system resources so every other program can run faster. The hardware has carried the software for too long, and it's time for the software to carry the hardware. 
-
-We saw an opportunity using landmark C23 tools, to create a file finder that is ten times faster than find and three times faster than fd. That was the easy part. Because the competition is so good, it had to be easy to use, reliable, and useful. And because SSD's are no longer cheap, it is Just as important that it is small, and not just small, but ultra-small. We wanted a file finder so small it could be easily installed on any system, and would consume minimal disk space and memory. If we could do that, we knew it would be a winner. We concentrated on building and streamlining rock-solid core-logic, packed in the most advanced software technologies, and optimized it to be extremely performant.
-
-At the present time, lf conspicuously does not have an ignore files feature, and it's not because we don't think it's a good feature. We simply haven't settled on a design, and there are several ways we can go. We expect to add an ignore files in the not too distant future, but we will choose right over fast. In the meantime, there is certainly nothing wrong with fd if you need an ignore files feature. fd's ignore files feature is a well-designed and widely used implementation.
-
-lf provides an extremely useful and unique feature, the ability check for and report cyclic symbolic links while traversing directories, with barely any impact on performance. If you have ever had a cyclic symbolic link in your directory tree, you know how frustrating it can be to have a file finder get stuck in an infinite loop. Cyclic symbolic links are a common problem, and they can be difficult to detect. If you want a file finder that can perform a complete and thorough scan of your directory tree, reporting not only links to nowhere, but cyclic symbolic links as well, then you will want lf.
-
-## Summary of The Three File Finders
-
-At the present time, each of these three file finders is at their lowest price ever, exactly $0.00, and they come with a money-back guarantee. Get all three file finders and try them out for yourself. You will find that each one has its own strong points. You will be pleasantly surprised at how fast they are, and you will be able to compare their features and performance for yourself.
-
-------------------------------------------------
- 
-### How can lf be so fast?
-
-Some of the optimizations that make lf so fast:
-
-* Written in C23, the latest version of the C programming language
-* Vyukov lock-free MPMC ring buffer
-* Atomic Compare and Switch (CAS) logic
-* Spin-locks with exponential backoff
-* Thread local staging and bulk enqueueing
-* Lock-free Treiber stack recycles free nodes
-* Demand paged virtual Arena memory management
-* Thread local memory pools
-* Branch prediction and CPU cache optimization
-
-## lf Help
-
-The following is the output of the lf help command in C-Menu View:
-
-```bash
-    lf --help
-```
-
-![lf help Screenshot](screenshots/lf_help.png)
-
-[lf manual page](docs/lf.1.md)
-
-## What Does lf Stand For?
-
-Some have suggested that lf stands for "lightweight finder", "lightning fast file finder", or "list files", while others have suggested that the name is derived from the "lock-free" structures that compose its memory model. The name is not an acronym, but rather a play on words. It is pronounced "el-eff", and it is a nod to the fact that lf is a file finder that is fast, efficient, and easy to use.
 
 ## Building lf
 
@@ -213,6 +158,72 @@ a pick window previews each file in a separate window as you move the selector b
 ```
 
 ![lf with pick](screenshots/View_Photos.png)
+
+## lf Help
+
+The following is the output of the lf help command in C-Menu View:
+
+```bash
+    lf --help
+```
+
+![lf help Screenshot](screenshots/lf_help.png)
+
+[lf manual page](docs/lf.1.md)
+
+## How can lf be so fast?
+
+Some of the optimizations that make lf so fast:
+
+* Written in C23, the latest version of the C programming language
+* Vyukov lock-free MPMC ring buffer
+* Atomic Compare and Switch (CAS) logic
+* Spin-locks with exponential backoff
+* Thread local staging and bulk enqueueing
+* Lock-free Treiber stack recycles free nodes
+* Demand paged virtual Arena memory management
+* Thread local memory pools
+* Branch prediction and CPU cache optimization
+
+## What Does lf Stand For?
+
+Some have suggested that lf stands for "lightweight finder", "lightning fast file finder", or "list files", while others have suggested that the name is derived from the "lock-free" structures that compose its memory model. The name is not an acronym, but rather a play on words. It is pronounced "el-eff", and it is a nod to the fact that lf is a file finder that is fast, efficient, and easy to use.
+
+## File Finders - A brief Comparison of Find, fd, and lf
+
+### find (GNU findutils) version 4.11.0
+
+Considered to be the Gold standard, Find It is the most widely used file finder on the planet. It's rock-solid stability and exceptional speed for a single-threaded finder make it the top choice of millions of users worldwide. Find is a great choice when reliability, compatibility, and a full set of features is important. Literally every Unix and Linux distribution ships with find, and it is the default file finder on most systems. No matter which distribution you use, many if its scripts and utilities rely on find. This is what you call a no-brainer. You must have find installed on your system, and that is not debatable. You might as well embrace it.
+kkkk
+
+### fd version 10.5.0
+
+A modern and capable alternative to find, fd is written in Rust and is designed to be fast and user-friendly. fd's command line syntax is different from find, and it is much easier to learn and use, yet it also has a rich feature set. It is a good choice for users who want a fast, multi-threaded file finder. Renowned for its incredible speed, fd is a popular choice for developers and system administrators who appreciate the time value of compute. Don't overlook one of fd's most outstanding feature, and that is its ability to ignore files and directories that are specified in .gitignore files. This makes it a good choice for developers who want to search for files in a git repository without having to worry about the files that are ignored by git.
+
+### lf version 0.3.3
+
+lf is a new file finder that is designed to be fast, efficient, and easy to use. It is written in C23, the latest version of the C programming language, and it uses advanced software technologies to achieve its speed and efficiency. lf is a good choice for users who want a fast, multi-threaded file finder that is easy to use and has a small footprint.
+
+## Summary of The Three File Finders
+
+At the present time, each of these three file finders is at their lowest price ever, exactly $0.00, and they come with a money-back guarantee. With very large file trees, 
+it is comforting to double-check the results of one file finder with another. I
+have found that all three finders are very reliable, and they will produce
+identical results, assuming I don't make a mistake in the command line syntax.
+
+So, get all three file finders and try them out for yourself. You will find that each one has its own strong points. You will be pleasantly surprised at how fast they are, and you will be able to compare their features and performance for yourself.
+
+## Why lf?
+
+We can't rely on the next generation of hardware to magically make our software faster. If we want more for our money, we must recapture some of our hardware investment through software performance. It's not just about how long it takes a particular program to run, but how reducing the load frees up system resources so every other program can run faster. The hardware has carried the software for too long, and it's time for the software to carry the hardware. 
+
+We saw an opportunity using landmark C23 tools, to create a file finder that is ten times faster than find and three times faster than fd. That was the easy part. Because the competition is so good, it had to be easy to use, reliable, and useful. And because SSD's are no longer cheap, it is Just as important that it is small, and not just small, but ultra-small. We wanted a file finder so small it could be easily installed on any system, and would consume minimal disk space and memory. If we could do that, we knew it would be a winner. We concentrated on building and streamlining rock-solid core-logic, packed in the most advanced software technologies, and optimized it to be extremely performant.
+
+At the present time, lf conspicuously does not have an ignore files feature, and it's not because we don't think it's a good feature. We simply haven't settled on a design, and there are several ways we can go. We expect to add an ignore files in the not too distant future, but we will choose right over fast. In the meantime, there is certainly nothing wrong with fd if you need an ignore files feature. fd's ignore files feature is a well-designed and widely used implementation.
+
+lf provides an extremely useful and unique feature, the ability check for and report cyclic symbolic links while traversing directories, with barely any impact on performance. If you have ever had a cyclic symbolic link in your directory tree, you know how frustrating it can be to have a file finder get stuck in an infinite loop. Cyclic symbolic links are a common problem, and they can be difficult to detect. If you want a file finder that can perform a complete and thorough scan of your directory tree, reporting not only links to nowhere, but cyclic symbolic links as well, then you will want lf.
+
+------------------------------------------------
 
 ## Benchmarks
 
