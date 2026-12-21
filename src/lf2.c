@@ -1,5 +1,5 @@
 /*  lf2.c
-    lf2 main source file
+    lf main source file
     lf - A lightning fast, lock-free, multi-threaded file finder for linux
     Copyright © Bill Waller 2025, 2026
     MIT License
@@ -74,21 +74,24 @@ int stdin_fd, stdout_fd, stderr_fd, tty_fd, pipe_in, pipe_out;
  * character representation, name, bitmask, and ANSI color code for terminal
  * output.
  */
+// C-CONFIG, I- INFO, E-ERROR, 4-DEBUG, Y-CYCLE, B-BADLINK, N-ENQUEUE,
+// D-DEQUEUE, A-ALL, O-ONLY_ERRORS, T-THREADS, S-SPIN_COUNT, L-LOCAL_TIME,
+// Z-ZULU_TIME, X-CODER_TIME"
 log_level ll_t[] = {
-    [NONE] = {'1', "NONE", 0, "\033[37m"},
-    [CONFIG] = {'1', "CONFIG", 0b1, "\033[37m"},
-    [INFO] = {'2', "INFO", 0b10, "\033[1;30;46m"},
-    [ERROR] = {'3', "ERROR", 0b100, "\033[1;38;2;255;150;0m"},
+    [NONE] = {'0', "NONE", 0, "\033[37m"},
+    [CONFIG] = {'C', "CONFIG", 0b1, "\033[37m"},
+    [INFO] = {'I', "INFO", 0b10, "\033[1;30;46m"},
+    [ERROR] = {'E', "ERROR", 0b100, "\033[1;38;2;255;150;0m"},
     [DEBUG] = {'4', "DEBUG", 0b1000, "\033[31m"},
-    [CYCLE] = {'5', "CYCLE", 0b10000, "\033[33m"},
-    [ENQUEUE] = {'6', "ENQUEUE", 0b100000, "\033[35m"},
-    [DEQUEUE] = {'7', "DEQUEUE", 0b1000000, "\033[36m"},
-    [ALL] = {'A', "ALL", 0b1111111, "\033[1;47;30m"},
-    [COUNT_ERRORS] = {'C', "COUNT_ERRORS", 0b100000000, ""},
+    [CYCLE] = {'Y', "CYCLE", 0b10000, "\033[33m"},
+    [BADLINK] = {'B', "BADLINK", 0b100000, "\033[35m"},
+    [ENQUEUE] = {'N', "ENQUEUE", 0b1000000, "\033[35m"},
+    [DEQUEUE] = {'D', "DEQUEUE", 0b10000000, "\033[36m"},
+    [ALL] = {'A', "ALL", 0b100000000, "\033[1;47;30m"},
     [ONLY_ERRORS] = {'O', "ONLY_ERRORS", 0b1000000000, ""},
-    [SPIN_COUNT] = {'S', "SPIN_COUNT", 0b10000000000, "\033[1;40;35m"},
-    [STAGING] = {'T', "STAGING", 0b100000000000, "\033[1;40;35m"},
-    [LOG_LEVEL_COUNT] = {'T', "LOG_LEVEL_COUNT", 0b1000000000000, ""},
+    [THREADS] = {'S', "THREADS", 0b10000000000, "\033[1;40;35m"},
+    [SPIN_COUNT] = {'S', "SPIN_COUNT", 0b100000000000, "\033[1;40;35m"},
+    {'R', "RESET", 0, "\033[0m"},
 };
 const char *tss_s[] = {TIMESTAMP_STYLE(AS_STRINGS)};
 const char *sgr_s[] = {ANSI_COLOR_LIST(AS_STRINGS)};
@@ -207,7 +210,6 @@ static struct argp_option options[] = {
      GREEN("Last Modified after YYYY-MM-DDTHH:MM:SS"), 12},
     {"before", 'b', _("time"), 0,
      GREEN("Last Modified before YYYY-MM-DDTHH:MM:SS"), 13},
-
     // 2-Selection criteria
     {_(""), 0, 0, OPTION_DOC | OPTION_NO_USAGE, _(""), 20},
     {"", 0, 0, OPTION_DOC | OPTION_NO_USAGE, ORANGE("SELECTION CRITERIA"), 21},
@@ -225,7 +227,7 @@ static struct argp_option options[] = {
            "l-link, s-socket, u-unknown"),
      28},
     {"user", 'u', _("user name"), 0, GREEN("User Name of file owner "), 29},
-    {"xdev", 'x', _("bool"), 0, GREEN("Do not traverse mount points"),
+    {"xdev", 'X', _("bool"), 0, GREEN("Do not traverse mount points"),
      30},
 
     // 4-regular expressions
@@ -244,10 +246,10 @@ static struct argp_option options[] = {
     {_(""), 0, 0, OPTION_DOC | OPTION_NO_USAGE, _(""), 80},
     {"", 0, 0, OPTION_DOC | OPTION_NO_USAGE, ORANGE("LOGGING"), 81},
     {"disp_log", 'D', "CIE4YNDAOTSLZX", 0,
-     GREEN("C-CONFIG, I- INFO, E-ERROR, 4-DEBUG, Y-CYCLE, N-ENQUEUE, D-DEQUEUE, A-ALL, O-ONLY_ERRORS, T-THREADS, S-SPIN_COUNT, L-LOCAL_TIME, Z-ZULU_TIME, X-CODER_TIME"),
+     GREEN("C-CONFIG, I- INFO, E-ERROR, 4-DEBUG, Y-CYCLE, B-BADLINK, N-ENQUEUE, D-DEQUEUE, A-ALL, O-ONLY_ERRORS, T-THREADS, S-SPIN_COUNT, L-LOCAL_TIME, Z-ZULU_TIME, X-CODER_TIME, Y and B enable follow_links"),
      83},
-    {"file_log", 'l', "IE4YNDATSLZX", 0, GREEN("I- INFO, E-ERROR, 4-DEBUG, Y-CYCLE, N-ENQUEUE, D-DEQUEUE, A-ALL, L-LOCAL_TIME, Z-ZULU_TIME, X-CODER_TIME"),
-     82},
+    {"file_log", 'l', "IE4YNDATSLZX", 0, GREEN("I- INFO, E-ERROR, 4-DEBUG, Y-CYCLE, B-BADLINK, N-ENQUEUE, D-DEQUEUE, A-ALL, L-LOCAL_TIME, Z-ZULU_TIME, X-CODER_TIME, Y and B enable follow_links"),
+     84},
     {_(""), 0, 0, OPTION_DOC | OPTION_NO_USAGE, _(""), 90},
     {"", 0, 0, OPTION_DOC | OPTION_NO_USAGE, ORANGE("OTHER"), 91},
 
@@ -386,6 +388,9 @@ static error_t parse_opt(int key, char *arg, struct argp_state *state) {
                 case 'Y': // CYCLE
                     __G->disp_level_mask |= ll_t[CYCLE].bits;
                     break;
+                case 'B': // BADLINK
+                    __G->disp_level_mask |= ll_t[BADLINK].bits;
+                    break;
                 case 'N': // ENQUEUE
                     __G->disp_level_mask |= ll_t[ENQUEUE].bits;
                     break;
@@ -403,13 +408,13 @@ static error_t parse_opt(int key, char *arg, struct argp_state *state) {
                 case 'T': // THREAD_COUNT
                     __G->f_report_nthreads = true;
                     break;
-                case 'L': // ALL
+                case 'L': // LOCAL
                     __G->disp_timestamp_style = LOCAL_TIME;
                     break;
-                case 'Z': // ALL
+                case 'Z': // ZULU
                     __G->disp_timestamp_style = ZULU_TIME;
                     break;
-                case 'X': // ALL
+                case 'X': // CODER
                     __G->disp_timestamp_style = CODER_TIME;
                     break;
                 default:
@@ -441,6 +446,9 @@ static error_t parse_opt(int key, char *arg, struct argp_state *state) {
                 case 'Y': // CYCLE
                     __G->file_level_mask |= ll_t[CYCLE].bits;
                     break;
+                case 'B': // BADLINK
+                    __G->file_level_mask |= ll_t[BADLINK].bits;
+                    break;
                 case 'N': // ENQUEUE
                     __G->file_level_mask |= ll_t[ENQUEUE].bits;
                     break;
@@ -450,16 +458,16 @@ static error_t parse_opt(int key, char *arg, struct argp_state *state) {
                 case 'A': // ALL
                     __G->file_level_mask |= ll_t[ALL].bits;
                     break;
-                case 'T': // THREAD_COUNT
+                case 'T': // THREADS
                     __G->f_report_nthreads = true;
                     break;
-                case 'L': // ALL
+                case 'L': // LOCAL
                     __G->file_timestamp_style = LOCAL_TIME;
                     break;
-                case 'Z': // ALL
+                case 'Z': // ZULU
                     __G->file_timestamp_style = ZULU_TIME;
                     break;
-                case 'X': // ALL
+                case 'X': // CODER
                     __G->file_timestamp_style = CODER_TIME;
                     break;
                 default:
@@ -555,6 +563,41 @@ static error_t parse_opt(int key, char *arg, struct argp_state *state) {
             }
         }
         break;
+    case 'x':
+        file_types_p = arg;
+        while (file_types_p[i]) {
+            switch (file_types_p[i++]) {
+            case 'b':
+                __G->include_xtypes |= LF_BLK;
+                break;
+            case 'c':
+                __G->include_xtypes |= LF_CHR;
+                break;
+            case 'd':
+                __G->include_xtypes |= LF_DIR;
+                break;
+            case 'p':
+                __G->include_xtypes |= LF_FIFO;
+                break;
+            case 'l':
+                __G->include_xtypes |= LF_LNK;
+                break;
+            case 'f': // for regular files, 'f' is more intuitive than 'r'
+            case 'r': // regular files are the most common type, so 'r' is also
+                      // accepted
+                __G->include_xtypes |= LF_REG;
+                break;
+            case 's':
+                __G->include_xtypes |= LF_SOCK;
+                break;
+            case 'u':
+                __G->include_xtypes |= LF_UNKNOWN;
+                break;
+            default:
+                break;
+            }
+        }
+        break;
     case 'u':
         __G->user_name = strdup(arg);
         struct passwd *pwd = getpwnam(arg);
@@ -564,7 +607,7 @@ static error_t parse_opt(int key, char *arg, struct argp_state *state) {
         } else
             fprintf(stderr, _("User '%s' not found.\n"), arg);
         break;
-    case 'x':
+    case 'X':
         __G->xdev = true;
         break;
     case ARGP_KEY_ARG:
@@ -619,6 +662,7 @@ int main(int argc, char **argv) {
     __G->nthreads = 0;
     __G->ignore_case = false;
     __G->include_types = 0;
+    __G->include_xtypes = 0;
     __G->sort = false;
     __G->sort_reverse = false;
     __G->file_timestamp_style = LOCAL_TIME;
@@ -890,7 +934,7 @@ void debug_out(GlobalContext *__G, int argc, char **argv) {
         addspace_before = true;
     }
     // "1-CONFIG, 2-INFO, 3-ERROR, 4-DEBUG, 5-CYCLE, E-ENQUEUE
-    // D-DEQUEUE, C-COUNT_ERRORS, A-ALL, O-ONLY_ERRORS"
+    // D-DEQUEUE, C-COUNT_ERRORS, A-ALL, T-THREADS, O-ONLY_ERRORS"
     // "12345EDCAO"
     fprintf(stderr, "\n\n");
     fprintf(stderr, "%s\n\n", LF_VERSION);
@@ -906,6 +950,8 @@ void debug_out(GlobalContext *__G, int argc, char **argv) {
             __G->disp_level_mask & ll_t[DEBUG].bits ? _("true") : _("|    false"));
     fprintf(stderr, _("  Y-cycle        %s\n"),
             __G->disp_level_mask & ll_t[CYCLE].bits ? _("true") : _("|    false"));
+    fprintf(stderr, _("  B-badlink      %s\n"),
+            __G->disp_level_mask & ll_t[BADLINK].bits ? _("true") : _("|    false"));
     fprintf(stderr, _("  N-enqueue      %s\n"),
             __G->disp_level_mask & ll_t[ENQUEUE].bits ? _("true")
                                                       : _("|    false"));
@@ -915,6 +961,9 @@ void debug_out(GlobalContext *__G, int argc, char **argv) {
     fprintf(stderr, _("  A-all          %s\n"),
             __G->disp_level_mask & ll_t[ALL].bits ? _("true")
                                                   : _("|    false"));
+    fprintf(stderr, _("  T-Threads      %s\n"),
+            __G->disp_level_mask & ll_t[THREADS].bits ? _("true")
+                                                      : _("|    false"));
     fprintf(stderr, _("  O-only errors  %s\n"),
             __G->disp_level_mask & ll_t[ONLY_ERRORS].bits ? _("true")
                                                           : _("|    false"));
@@ -941,6 +990,24 @@ void debug_out(GlobalContext *__G, int argc, char **argv) {
                     _("LINK    l-symbolic link"));
     print_file_type(__G->include_types, LF_SOCK, DT_SOCK, _("SOCK    s-socket"));
     print_file_type(__G->include_types, LF_UNKNOWN, DT_UNKNOWN,
+                    _("UNKNOWN u-unknown"));
+    fprintf(
+        stderr,
+        _("xtypes preceeded by an asterisk (\"*\") will be included:\n\n"));
+    fprintf(stderr, _("  LF type        DT type\n"));
+    print_file_type(__G->include_xtypes, LF_FIFO, DT_FIFO,
+                    _("FIFO    p-named pipe"));
+    print_file_type(__G->include_xtypes, LF_CHR, DT_CHR,
+                    _("CHR     c-character device"));
+    print_file_type(__G->include_xtypes, LF_DIR, DT_DIR, _("DIR     d-directory"));
+    print_file_type(__G->include_xtypes, LF_BLK, DT_BLK,
+                    _("BLK     b-block device"));
+    print_file_type(__G->include_xtypes, LF_REG, DT_REG,
+                    _("REG     f-regular file"));
+    print_file_type(__G->include_xtypes, LF_LNK, DT_LNK,
+                    _("LINK    l-symbolic link"));
+    print_file_type(__G->include_xtypes, LF_SOCK, DT_SOCK, _("SOCK    s-socket"));
+    print_file_type(__G->include_xtypes, LF_UNKNOWN, DT_UNKNOWN,
                     _("UNKNOWN u-unknown"));
     fprintf(stderr, "\n");
     fprintf(stderr, "f->include_types  = %08b\n", __G->include_types);
@@ -1030,6 +1097,12 @@ bool run_lf(GlobalContext *__G, int argc, char **argv) {
         __G->suppress_types = __G->include_types ^ 0xff;
     __G->include_hidden = !(__G->flags & LF_HIDE);
     int reti = 0;
+    if ((__G->file_level_mask & ll_t[BADLINK].bits) ||
+        (__G->disp_level_mask & ll_t[BADLINK].bits))
+        __G->badlink_check = true;
+    if ((__G->file_level_mask & ll_t[CYCLE].bits) ||
+        (__G->disp_level_mask & ll_t[CYCLE].bits))
+        __G->cycle_check = true;
     /*╭──────────────────────────────────────────────────────────────╮
       │ REGULAR EXPRESSION SETUP                                     │
       ╰──────────────────────────────────────────────────────────────╯*/
@@ -1060,7 +1133,7 @@ bool run_lf(GlobalContext *__G, int argc, char **argv) {
             return false;
         }
     }
-    if (__G->disp_level_mask == ll_t[CONFIG].bits) {
+    if (__G->disp_level_mask & ll_t[CONFIG].bits) {
         debug_out(__G, argc, argv);
         exit(EXIT_SUCCESS);
     }
@@ -2023,24 +2096,18 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
             /*╭──────────────────────────────────────────────────────────────╮
               │ GET ADVANCED METADATA                                        │
               ╰──────────────────────────────────────────────────────────────╯*/
-            bool need_metadata = (__G->follow_links && actual_type == DT_LNK);
             // Only evaluate the complex logging mask arrays if logging is
             // explicitly active
-            if (__G->f_logging) {
-                if ((__G->file_level_mask & ll_t[CYCLE].bits) ||
-                    (__G->disp_level_mask & ll_t[CYCLE].bits)) {
-                    need_metadata = true;
-                }
-            }
-            if (need_metadata) {
+            if (actual_type == DT_LNK && (__G->follow_links ||
+                                          __G->cycle_check ||
+                                          __G->badlink_check)) {
                 rc = fstatat(__tl->dir_fd, entry->d_name,
                              __tl->sb,
                              AT_SYMLINK_NOFOLLOW);
                 if (rc == -1) {
                     atomic_fetch_add(&__G->error_count, 1);
-                    if (__G->f_logging)
-                        lf_log(ERROR, "LSTAT_FAIL,%s/%s,%s", __tl->path, entry->d_name,
-                               strerror(errno));
+                    lf_log(BADLINK, "LSTAT_FAIL,%s/%s,%s", __tl->path, entry->d_name,
+                           strerror(errno));
                 } else {
                     actual_ino = __tl->sb->st_ino;
                     actual_dev = __tl->sb->st_dev;
@@ -2050,24 +2117,43 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
                     __tl->effective_type = actual_type;
                 }
                 if (S_ISLNK(__tl->sb->st_mode)) {
-                    if (__G->follow_links) {
-                        /*╭──────────────────────────────────────────────────────╮
-                          │ GET LINK METADATA                                    │
-                          ╰──────────────────────────────────────────────────────╯*/
-                        rc = fstatat(__tl->dir_fd, entry->d_name, __tl->sb, 0);
-                        if (rc == -1) {
-                            atomic_fetch_add(&__G->error_count, 1);
-                            if (__G->f_logging)
-                                lf_log(ERROR, _("FSTATAT_FAIL,%s/%s,%s\n"), __tl->path, entry->d_name,
-                                       strerror(errno));
-                        } else {
-                            effective_ino = __tl->sb->st_ino;
-                            effective_dev = __tl->sb->st_dev;
-                            __tl->effective_type = (__tl->sb->st_mode & S_IFMT) >> 12;
+                    /*╭──────────────────────────────────────────────────────╮
+                      │ GET LINK METADATA                                    │
+                      ╰──────────────────────────────────────────────────────╯*/
+                    rc = fstatat(__tl->dir_fd, entry->d_name, __tl->sb, 0);
+                    if (rc != 0) {
+                        __tl->emsg[0] = '\0';
+                        if (errno == ENOENT) {
+                            strnz__cpy(__tl->emsg, "Target does not exist", MAXLEN);
+                        } else if (errno == ENOTDIR) {
+                            strnz__cpy(__tl->emsg, "Not a directory\n", MAXLEN - 1);
+                        } else if (errno == ELOOP) {
+                            strnz__cpy(__tl->emsg, "Cyclic\n", MAXLEN - 1);
                         }
+                        fstatat(__tl->dir_fd, entry->d_name, __tl->sb, AT_SYMLINK_NOFOLLOW);
+                        __tl->emsg[0] = '\0';
+                        if (errno == ENOENT) {
+                            strnz__cpy(__tl->emsg, "Target does not exist", MAXLEN);
+                        } else if (errno == ENOTDIR) {
+                            strnz__cpy(__tl->emsg, "Not a directory\n", MAXLEN - 1);
+                        } else if (errno == ELOOP) {
+                            strnz__cpy(__tl->emsg, "Cyclic\n", MAXLEN - 1);
+                        }
+                        atomic_fetch_add(&__G->error_count, 1);
+                        if (__G->only_errors && __G->badlink_check) {
+                            build_path(__tl, entry->d_name);
+                            print_file(__G, __tl);
+                            __tl->path[__tl->parent_path_len] = '\0';
+                        } else
+                            lf_log(BADLINK, _("%s/%s,%s BADLINK: %s"), __tl->path, entry->d_name,
+                                   strerror(errno), __tl->emsg);
                     } else {
-                        __tl->effective_type = DT_REG;
+                        effective_ino = __tl->sb->st_ino;
+                        effective_dev = __tl->sb->st_dev;
+                        __tl->effective_type = (__tl->sb->st_mode & S_IFMT) >> 12;
                     }
+                } else {
+                    __tl->effective_type = DT_REG;
                 }
             }
             /*╭──────────────────────────────────────────────────────────────╮
@@ -2080,24 +2166,24 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
                 /*╭──────────────────────────────────────────────────────────╮
                   │ HIGH-PERFORMANCE CYCLE DETECTION (IF LINKS FOLLOWED)     │
                   ╰──────────────────────────────────────────────────────────╯*/
-                if (__G->follow_links && actual_type == DT_LNK) {
-                    bool cycle_found = false;
+                bool cycle_found = false;
+                if (actual_type == DT_LNK &&
+                    (__G->follow_links || __G->cycle_check)) {
                     char target_path[MAX_PATH_LEN];
-                    //  = {'\0'};
-                    if (__G->f_logging) {
-                        if ((__G->file_level_mask & ll_t[CYCLE].bits) ||
-                            (__G->disp_level_mask & ll_t[CYCLE].bits)) {
-                            int len = readlinkat(__tl->dir_fd, entry->d_name, target_path,
-                                                 sizeof(target_path) - 1);
-                            if (len < 0) {
-                                target_path[len] = '\0';
-                                atomic_fetch_add_explicit(&__G->error_count, 1,
-                                                          memory_order_relaxed);
-                                lf_log(ERROR, "READLINK_FAIL,%s/%s,%s",
-                                       __tl->path, entry->d_name, strerror(errno));
-                            }
-                            lf_log(CYCLE, "Target item: dev: %lu, ino: %lu, Name: %s/%s",
-                                   effective_dev, effective_ino, __tl->path, entry->d_name);
+                    bool f_build_path = true;
+                    int len = readlinkat(__tl->dir_fd, entry->d_name, target_path,
+                                         sizeof(target_path) - 1);
+                    if (len < 0) {
+                        target_path[len] = '\0';
+                        atomic_fetch_add_explicit(&__G->error_count, 1,
+                                                  memory_order_relaxed);
+                        if (__G->only_errors && __G->badlink_check) {
+                            build_path(__tl, entry->d_name);
+                            print_file(__G, __tl);
+                            __tl->path[__tl->parent_path_len] = '\0';
+                        } else {
+                            lf_log(ERROR, "READLINK_FAIL,%s/%s,%s",
+                                   __tl->path, entry->d_name, strerror(errno));
                         }
                     }
                     // CYCLE Backtrack verification
@@ -2114,30 +2200,41 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
                     if (cycle_found) {
                         atomic_fetch_add_explicit(&__G->error_count, 1,
                                                   memory_order_relaxed);
+                        f_build_path = false;
+                        if (!__G->only_errors) {
+                            lf_log(CYCLE, "Target item: dev: %lu, ino: %lu, Name: %s/%s",
+                                   effective_dev, effective_ino, __tl->path, entry->d_name);
+                        }
                         build_path(__tl, entry->d_name);
                         print_file(__G, __tl);
-                        continue;
+                        __tl->path[__tl->parent_path_len] = '\0';
                     }
+                    if (!__G->follow_links)
+                        continue;
+                    if (cycle_found)
+                        __tl->effective_type = DT_REG;
                 }
                 /*╭──────────────────────────────────────────────────────────────╮
                   │ STAGE BUFFERING                                              │
                   ╰──────────────────────────────────────────────────────────────╯*/
-                if (__tl->stage_idx >= STAGE_NODES - 1)
-                    flush_stage_buffer(__G, __tl);
-                __tl->d_name = entry->d_name;
+                if (!cycle_found) {
+                    if (__tl->stage_idx >= STAGE_NODES - 1)
+                        flush_stage_buffer(__G, __tl);
+                    __tl->d_name = entry->d_name;
 #ifdef DEBUGT
-                fprintf(stderr, "line: %d, %s, T%lu, path %s, d_name %s, __tl->stage_idx %lu\n", __LINE__, __func__, __tl->thread_id, __tl->path, entry->d_name, __tl->stage_idx);
+                    fprintf(stderr, "line: %d, %s, T%lu, path %s, d_name %s, __tl->stage_idx %lu\n", __LINE__, __func__, __tl->thread_id, __tl->path, entry->d_name, __tl->stage_idx);
 #endif
-                QueueNode *stage = &__tl->stage[__tl->stage_idx];
-                stage->parent_idx = __tl->queue_idx;
-                stage->depth = __tl->depth;
-                stage->child_dirs_remaining = 1;
-                stage->dev = effective_dev;
-                stage->ino = effective_ino;
-                stage->name_len = __tl->d_name_len;
-                memcpy(stage->name, __tl->d_name, __tl->d_name_len);
-                stage->name[__tl->d_name_len] = '\0';
-                __tl->stage_idx++;
+                    QueueNode *stage = &__tl->stage[__tl->stage_idx];
+                    stage->parent_idx = __tl->queue_idx;
+                    stage->depth = __tl->depth;
+                    stage->child_dirs_remaining = 1;
+                    stage->dev = effective_dev;
+                    stage->ino = effective_ino;
+                    stage->name_len = __tl->d_name_len;
+                    memcpy(stage->name, __tl->d_name, __tl->d_name_len);
+                    stage->name[__tl->d_name_len] = '\0';
+                    __tl->stage_idx++;
+                }
                 /*╭──────────────────────────────────────────────────────────────╮
                   │ CONDITIONALLY PRINT AS DIRECTORY                             │
                   ╰──────────────────────────────────────────────────────────────╯*/
@@ -2151,6 +2248,7 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
                 if (!__G->only_errors) {
                     build_path(__tl, entry->d_name);
                     print_file(__G, __tl);
+                    __tl->path[__tl->parent_path_len] = '\0';
                 }
             } else {
                 /*╭──────────────────────────────────────────────────────────────╮
@@ -2167,6 +2265,7 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
                 if (!__G->only_errors) {
                     build_path(__tl, entry->d_name);
                     print_file(__G, __tl);
+                    __tl->path[__tl->parent_path_len] = '\0';
                 }
             }
         }
@@ -2308,8 +2407,6 @@ int print_file(GlobalContext *__G, ThreadLocal *__tl) {
                     break;
             }
         }
-        if (unlikely(__G->only_errors))
-            break;
         atomic_fetch_add(&__G->file_count, 1);
         char *path = __tl->path;
         size_t path_len = __tl->path_len;
@@ -2587,8 +2684,6 @@ void coders_timestamp(LogCtx *log_ctx) {
  */
 void log_open(GlobalContext *__G, LogCtx *log_ctx, size_t thread_id) {
     bool local = true;
-    if (!__G->disp_level_mask && !__G->file_level_mask)
-        return;
     if (__G->log_fd == -1) {
         char *user = getenv("USER");
         char tz_buf[16];
@@ -2630,9 +2725,8 @@ void log_open(GlobalContext *__G, LogCtx *log_ctx, size_t thread_id) {
     char *p = getenv(_("USER"));
     strnz__cpy(cmenu_user, p, MAXLEN - 1);
     if (ttyname_r(STDERR_FILENO, ttyname, sizeof(ttyname)) == 0)
-        if (__G->f_logging)
-            if (__G->file_level_mask)
-                lf_log(ALL, _("Lf_Log started by user %s, thread %lu, on terminal '%s'"), cmenu_user, thread_id, ttyname);
+        if (__G->f_logging && __G->disp_level_mask)
+            lf_log(ALL, _("Lf_Log started by user %s, thread %lu, on terminal '%s'"), cmenu_user, thread_id, ttyname);
     return;
 }
 /**
@@ -2670,7 +2764,7 @@ void rmet_write(GlobalContext *__G,
 }
 void log_write_disp(const ll_e level, GlobalContext *__G, LogCtx *log_ctx, const char *file,
                     const char *func, const int line, const char *fmt, ...) {
-    if (!(__G->disp_level_mask & ll_t[level].bits))
+    if (!(level == UNMASKABLE) && !(__G->disp_level_mask & ll_t[level].bits))
         return;
     va_list args;
     va_start(args, fmt);
@@ -2695,8 +2789,8 @@ void log_write_disp(const ll_e level, GlobalContext *__G, LogCtx *log_ctx, const
     vssnprintf(log_record + len, sizeof(log_record) - len, fmt, args);
     len = strlen(log_record);
     log_record[len++] = '\n';
-    if (__G->disp_level_mask & ll_t[level].bits) {
-        if (write(__G->err_fd, log_record, len) == -1)
+    if ((level == UNMASKABLE) || __G->disp_level_mask & ll_t[level].bits) {
+        if (write(STDERR_FILENO, log_record, len) == -1)
             perror("Failed to write atomic error record");
         va_end(args);
         return;
@@ -2705,12 +2799,13 @@ void log_write_disp(const ll_e level, GlobalContext *__G, LogCtx *log_ctx, const
 
 void log_write_file(const ll_e level, GlobalContext *__G, LogCtx *log_ctx, const char *file,
                     const char *func, const int line, const char *fmt, ...) {
-    if (!(__G->file_level_mask & ll_t[level].bits))
+    if (!(level == UNMASKABLE) && !(__G->file_level_mask & ll_t[level].bits))
         return;
 
     va_list args;
     va_start(args, fmt);
-    if ((__G->file_level_mask & ll_t[level].bits) && __G->log_fd == -1)
+    if ((__G->file_level_mask & ll_t[level].bits) &&
+        (__G->log_fd == -1))
         log_open(__G, log_ctx, log_ctx->thread_id);
     struct stat st;
     fstat(__G->log_fd, &st);

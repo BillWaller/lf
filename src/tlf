@@ -1,1 +1,1 @@
-gdb -x cmds.gdb -q --args ./lf -DY lftest
+gdb -x cmds.gdb -q --args ./lf  -d1 /home/bill

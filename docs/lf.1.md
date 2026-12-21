@@ -516,13 +516,15 @@ lf can do the same thing, with the following command:
 lf -DBO
 ```
 
-The "-D" option tells lf to display error messages.
-The "B" argument to the "-D" option tells lf to display error messages about broken symbolic links.
-The "O" argument to the "-D" option tells lf to display only files with errors,
-and because the "B" option is specified, only broken symbolic links will be displayed.
+The "-D" option controls the display of error messages.
+The "B" argument to the "-D" option displays error messages when encountering broken symbolic links.
+The "O" argument to the "-D" option displays only files with errors,
+and because the "B" option is specified, only broken symbolic links will be listed.
 
-The following directory contains badlink1, and badlink2, which are broken
-symbolic links, and cyclic, which is a symbolic link that points to its parent.
+The following directory contains badlink1, and badlink2, are symbolic links to non-existent files, and cyclic, which is a symbolic link to to its parent, lftest.
+
+With no options, lf lists all files in the lftest directory, including the
+broken and cyclic symbolic links.
 
 ```bash
 bill@bw1(1)src▶./lf lftest
@@ -530,6 +532,9 @@ lftest/badlink1
 lftest/badlink2
 lftest/cyclic
 ```
+
+The -DB option does the same thing, but prints error messages about broken
+symbolic links to the standard error stream, so it can be captured separately.
 
 ```bash
 bill@bw1(1)src▶./lf -DB lftest
@@ -540,7 +545,8 @@ lftest/badlink2
 lftest/cyclic/
 ```
 
-With the -DB option, lf prints error messages about the broken symbolic links, and lists the broken links and the cyclic link.
+
+With the -DBO option, lf only lists the members of lftest that are broken symbolic links. This output is suitable for input to an xarg command or a script.
 
 ```bash
 bill@bw1(1)src▶./lf -DBO lftest
@@ -548,7 +554,7 @@ lftest/badlink1
 lftest/badlink2
 ```
 
-But, with the -DBO option, lf prints only the broken symbolic links, and does not print any error messages or the cyclic link.
+But, with the -DYO option, lf prints only the broken symbolic links.
 
 ```bash
 bill@bw1(1)src▶./lf -DYO lftest
@@ -563,7 +569,21 @@ lf -L -DBO /usr/lib64
 /usr/lib64/abiword-3.0/liburing-ffi.so
 ```
 
-Now, here's something you can't do with find or fd. You can use lf to list all cyclic symbolic links in a directory tree.
+Now, here's something you can't do with find or fd. You can search for cyclic symbolic links in a directory tree at nearly full speed.
+
+Well, you can actually do something similar, but it is neither easy, nor fast, nor pretty. These workarounds rely on the stat function call to return an ELOOP error. That works by repeatedly attempting to dereferencing the links until the count of attempts exceeds the maximum number of symbolic links allowed. Perhaps Linus will see fit to remedy that some day.
+
+The following command lists all cyclic symbolic links in the ./lf_test_dir directory tree:
+
+```bash
+find -L ./lf_test_dir 2>&1 | grep -E "loop|Too many levels"
+find: File system loop detected; the following directory is part of the cycle: ‘./lf_test_dir/link_to_parent’
+```
+
+```bash
+fd -H -I -L --show-errors '^$' ./lf_test_dir 2>&1 | grep -E "loop|Too many levels"
+[fd error]: File system loop found: ./lf_test_dir/link_to_parent points to an ancestor ./lf_test_dir
+```
 
 The following command lists all files in the lftest directory, and prints an
 error message to standard error about the cyclic link. The other two files in

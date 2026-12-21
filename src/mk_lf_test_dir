@@ -1,0 +1,11 @@
+# mk_lf_test_dir
+# Make directory for testing lf
+cp Makefile nowhere
+if [ -d lf_test_dir ]; then
+    rm -rf lf_test_dir
+fi
+mkdir lf_test_dir
+ln -sf nowhere     lf_test_dir/link_to_nowhere
+rm -f nowhere
+cd lf_test_dir
+ln -sf ../lf_test_dir link_to_parent

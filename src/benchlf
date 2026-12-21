@@ -9,11 +9,12 @@
 
 directory="/home/bill"
 
-a[0]="find -O3 $directory"
+a[0]="/usr/bin/find -O3 $directory"
 a[1]="./lf -F -H $directory"
-a[2]="fd . -H -I $directory"
+a[2]="/usr/bin/fd . -H -I $directory"
 PUT="./lf"
 flag=""
+flag="n"
 red="[0;31m"
 green="[0;32m"
 reset="[0m"
@@ -25,13 +26,19 @@ for i in "${!a[@]}"; do
     echo $CommandStr
     outfile="$Command.out"
     if [ "$flag" = "c" ]; then
-        /bin/time -o time.out $CommandStr >$outfile
+        #        /bin/time -o time.out $CommandStr >$outfile
+        ./timer -o time.out $CommandStr >$outfile
         wc -l $outfile | cut -d' ' -f1 >wc.out
     else
-        /bin/time -o time.out $CommandStr | wc -l >wc.out
+        if [ "$flag" == "n" ]; then
+            /bin/time -o time.out $CommandStr | wc -l >wc.out
+        else
+            ./timer -o time.out $CommandStr | wc -l >wc.out
+        fi
     fi
-    grep -v "^Command" time.out
-    if [ "$Command" = "find" ]; then
+    # grep -v "^Command" time1.out
+    cat time.out
+    if [ "$Command" = "/usr/bin/find" ]; then
         expected=$(cat wc.out)
         expected=$(($expected - 1))
         echo "found $(cat wc.out) files"

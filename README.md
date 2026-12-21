@@ -193,8 +193,7 @@ Some have suggested that lf stands for "lightweight finder", "lightning fast fil
 
 ### find (GNU findutils) version 4.11.0
 
-Considered to be the Gold standard, Find It is the most widely used file finder on the planet. It's rock-solid stability and exceptional speed for a single-threaded finder make it the top choice of millions of users worldwide. Find is a great choice when reliability, compatibility, and a full set of features is important. Literally every Unix and Linux distribution ships with find, and it is the default file finder on most systems. No matter which distribution you use, many if its scripts and utilities rely on find. This is what you call a no-brainer. You must have find installed on your system, and that is not debatable. You might as well embrace it.
-kkkk
+Considered to be the Gold standard, Find It is the most widely used file finder on the planet. It's rock-solid stability and exceptional speed for a single-threaded finder make it the top choice of millions of users worldwide. Find is a great choice when reliability, compatibility, and a full set of features is important. Literally every Unix and Linux distribution ships with find, and it is the default file finder on most systems. No matter which distribution you use, many of its scripts and utilities rely on find. This is what you call a no-brainer. You must have find installed on your system, and that is not debatable.
 
 ### fd version 10.5.0
 
@@ -202,7 +201,7 @@ A modern and capable alternative to find, fd is written in Rust and is designed 
 
 ### lf version 0.3.3
 
-lf is a new file finder that is designed to be fast, efficient, and easy to use. It is written in C23, the latest version of the C programming language, and it uses advanced software technologies to achieve its speed and efficiency. lf is a good choice for users who want a fast, multi-threaded file finder that is easy to use and has a small footprint.
+lf is a new file finder that is designed to be fast, efficient, and easy to use. It is written in C23, the latest version of the C programming language, and it uses advanced software technologies to achieve its superior speed and efficiency. lf is a good choice for users who want a fast, multi-threaded file finder that is easy to use and has a small footprint.
 
 ## Summary of The Three File Finders
 
@@ -217,9 +216,9 @@ So, get all three file finders and try them out for yourself. You will find that
 
 We can't rely on the next generation of hardware to magically make our software faster. If we want more for our money, we must recapture some of our hardware investment through software performance. It's not just about how long it takes a particular program to run, but how reducing the load frees up system resources so every other program can run faster. The hardware has carried the software for too long, and it's time for the software to carry the hardware. 
 
-We saw an opportunity using landmark C23 tools, to create a file finder that is ten times faster than find and three times faster than fd. That was the easy part. Because the competition is so good, it had to be easy to use, reliable, and useful. And because SSD's are no longer cheap, it is Just as important that it is small, and not just small, but ultra-small. We wanted a file finder so small it could be easily installed on any system, and would consume minimal disk space and memory. If we could do that, we knew it would be a winner. We concentrated on building and streamlining rock-solid core-logic, packed in the most advanced software technologies, and optimized it to be extremely performant.
+We saw an opportunity using landmark C23 tools, to create a file finder that is ten times faster than find and three times faster than fd. That was the easy part. Because the competition is so good, it had to be easy to use, reliable, and useful. And because SSD's are no longer cheap, it is Just as important that it is small, and not just small, but ultra-small. We wanted a file finder so small it could be easily installed on any system, and would consume minimal disk space and memory. If we could do that while retaining a comprehensive feature set, we knew it would be a winner. We concentrated on building and streamlining rock-solid core-logic, packed in the most advanced software technologies, and optimized it to be extremely performant.
 
-At the present time, lf conspicuously does not have an ignore files feature, and it's not because we don't think it's a good feature. We simply haven't settled on a design, and there are several ways we can go. We expect to add an ignore files in the not too distant future, but we will choose right over fast. In the meantime, there is certainly nothing wrong with fd if you need an ignore files feature. fd's ignore files feature is a well-designed and widely used implementation.
+At the present time, lf conspicuously does not have an ignore files feature, and it's not because we don't think it's a good feature. We simply haven't settled on an implementation design, and there are several ways we can go. We expect to add an ignore files in the not too distant future, but we will choose right over fast. In the meantime, there is certainly nothing wrong with fd if you need an ignore files feature. fd's ignore files feature is a well-designed and widely used implementation.
 
 lf provides an extremely useful and unique feature, the ability check for and report cyclic symbolic links while traversing directories, with barely any impact on performance. If you have ever had a cyclic symbolic link in your directory tree, you know how frustrating it can be to have a file finder get stuck in an infinite loop. Cyclic symbolic links are a common problem, and they can be difficult to detect. If you want a file finder that can perform a complete and thorough scan of your directory tree, reporting not only links to nowhere, but cyclic symbolic links as well, then you will want lf.
 
@@ -234,7 +233,7 @@ Always take benchmarks with a grain of salt. The results can vary depending on t
 
 
 | Run | Command               | Centiseconds | CPU% | Memory | Faults | Files   |
-| --- | --------------------- | ------------ | ---- | ------ | ------ | ------- |
+| --- | --------------------- | -----------: | ---: | ------ | -----: | ------- |
 | A1  | find /home/bill       | 86           | 99   | 35,108 | 12,116 | 451,127 |
 | A3  | fd . -H -I /home/bill | 28           | 567  | 46,828 | 13,412 | 451,126 |
 | A2  | lf -F -H /home/bill   | 7            | 1038 | 62,348 | 998    | 451,126 |
@@ -265,7 +264,7 @@ benchmarks on a multi-tasking operating system. The results are similar to the f
 
 
 | Run | Command               | Centiseconds | CPU% | Memory | Faults | Files   |
-| --- | --------------------- | ------------ | ---- | ------ | ------ | ------- |
+| --- | --------------------- | -----------: | ---: | -----: | -----: | ------- |
 | B1  | find /home/bill       | 75          | 99   | 35,244 | 12,231 | 456,485 |
 | B3  | fd . -H -I /home/bill | 24          | 582  | 50,404 | 12,931 | 456,484 |
 | B2  | lf -F -H /home/bill   | 6           | 1028 | 62,472 | 966    | 456,484 |
@@ -308,7 +307,7 @@ it didn't seem to make much difference.
 
 
 | Binary | Size in Bytes | Notes    |
-| ------ | ------------- | -------- |
+| ------ | ------------: | -------- |
 | find   | 221,480       | stripped |
 | fd     | 3,644,336     | stripped |
 | lf     | 75,456        | stripped |
@@ -321,7 +320,7 @@ objectionable nor surprising, given the incredibly generous feature set of find.
 
 ### fd
 
-This is the one thing about fd that is a little surprising. Notice that the fd executable is roughly 60 times that of lf. That is a significant difference in size, ~and it is a testament to the efficiency of the lf implementation~ \[sic\]. I struck the second part of that sentence for fear someone might not realize it was tongue-in-cheek. However, the first part is true. The size differential here has nothing to do with programmer skill or coding efficiency. It's simply because fd was written in Rust and lf was written in C.
+This is the one thing about fd that is a little surprising. Notice that the fd executable is roughly 60 times that of lf. That is a significant difference in size, ~and it is a testament to the efficiency of the lf implementation~ \[sic_\]. I struck the second part of that sentence for fear someone might not realize it was tongue-in-cheek. However, the first part is true. The size differential here has nothing to do with programmer skill or coding efficiency. It's simply because fd was written in Rust and lf was written in C.
 
 Don't get me wrong. I read the Rust book and worked all of the Rustlings exercises more than once. I have written several programs from scratch in Rust. Rust is a great language, but in its present state, it is not ideal for low-level system engineering applications such as file finders. One needs only to extrapolate the size of a Linux Kernel written in Rust to see that.
 
