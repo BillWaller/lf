@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+#   lf - A Lightning Fast File Finder
+#   C-Menu - A User Interface Toolkit
+#   Copyright © Bill Waller 2025, 2026
+#   MIT License
+#   billxwaller@gmail.com
+#   7t5x0xbwlf
+#   tvx753bwcm
+#
+# WARNING: This script will overwrite ~/.ls_colors with the merged contents of
+#         ~/.ls_colors and ~/.my_ls_colors. Absolutely no attempt is made to
+#         preserve the original contents of ~/.ls_colors or validate the
+#         contents of the resulting ~/.ls_colors. Use at your own risk.
+#
+if [ "$#" == "1" ] && [ "$1" == "-h" ]; then
+    echo "merge_ls_colors: This script adds ~/.my_ls_colors to ~/.ls_colors,"
+    echo "where ~/.my_ls_colors contains entries, one per line, to be added to"
+    echo "~/.ls_colors"
+    echo ""
+    echo " usage: merge_ls_colors [-h][-c]"
+    echo "   -h display help message"
+    echo "   -c force creation of ~/.ls_colors"
+    echo ""
+    echo "example file: ~/.my_ls_colors"
+    echo ""
+    echo "*.awk=00;33"
+    echo "*.c=00;33"
+    echo "*.md=00;36"
+    echo "*.gdb=00;35"
+    echo ""
+    echo "If ~/.ls_colors does not exist, dircolors creates it, and"
+    echo "~/.my_ls_colors is merged with ~/.ls_colors into ~/.ls_colors"
+    echo ""
+    echo "If a key in ~/.my_ls_colors already exists in ~/.ls_colors, the entry"
+    echo "from ~/.my_ls_colors will be used in the merged ~/.ls_colors"
+    echo ""
+    echo "WARNING: This script will overwrite ~/.ls_colors with the merged contents of"
+    echo "~/.ls_colors and ~/.my_ls_colors. Absolutely no attempt is made to"
+    echo "preserve the original contents of ~/.ls_colors or validate the"
+    echo "contents of the resulting ~/.ls_colors. Use at your own risk."
+fi
+if [ $# == 1 ] && [ "$1" == "-c" ]; then
+    force_dircolors=1
+fi
+if [ ! -f ~/.ls_colors ]; then
+    dircolors >~/.ls_colors
+    echo created ~/.ls_colors
+fi
+if [ ! -f ~/.my_ls_colors ]; then
+    echo ~/.my_ls_colors not found
+    echo use editor to create ~/.my_ls_colors
+    exit 1
+fi
+get_ls_colors() {
+    if [ "$force_dircolors" == "1" ]; then
+        dircolors >~/.ls_colors
+    fi
+    cat ~/.ls_colors | sed -n 1p | tr -d '\047' | tr ':' '\n' |
+        sed 's/LS_COLORS=//; s/ *$//; s/; export .*//; /^;$/d; s/^[^=]*=/2 & &/'
+    cat ~/.my_ls_colors | sed 's/ *$//; s/^[^=]*=/1 & &/'
+}
+merge_my_ls_colors() {
+    get_ls_colors | awk '{printf("%s %s %s\n", $1, $3, $2)}' |
+        sort -k3 -k1 | uniq -f2 |
+        awk '{printf("%s:", $2)}'
+}
+output_ls_colors() {
+    echo "LS_COLORS='$(merge_my_ls_colors)'; export LS_COLORS"
+}
+output_ls_colors >tmp_ls_colors
+cp tmp_ls_colors $HOME/.ls_colors
+chmod a+x $HOME/.ls_colors
+rm tmp_ls_colors

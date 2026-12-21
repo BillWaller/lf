@@ -45,7 +45,6 @@ int main(int argc, char **argv) {
         printf("Usage: %s <command> [args...]\n", argv[0]);
         return 1;
     }
-    char *eargstr = argv[1];
     char *eargv[MAXARGS];
     struct timespec start, end;
     FILE *out_fp = stdout;
