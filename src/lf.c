@@ -240,6 +240,7 @@ static struct argp_option options[] = {
     {"", 0, 0, OPTION_DOC | OPTION_NO_USAGE, ORANGE("OUTPUT"), 61},
     {"sort", 'S', 0, 0, GREEN("Sort in Ascending order"), 62},
     {"sort_reverse", 'R', 0, 0, GREEN("Sort in Reverse order"), 63},
+    {"null", 'n', 0, 0, GREEN("null line termination (for xargs --null)"), 64},
 
     // 8-Logging
     {_(""), 0, 0, OPTION_DOC | OPTION_NO_USAGE, _(""), 80},
@@ -480,6 +481,9 @@ static error_t parse_opt(int key, char *arg, struct argp_state *state) {
     case 'L':
         __G->follow_links = true; // follow symbolic links
         break;
+    case 'n':
+        __G->line_terminator = '\0';
+        break;
     case 'p':
         perms_p = arg;
         while (perms_p[i]) {
@@ -685,6 +689,7 @@ int main(int argc, char **argv) {
     __G->f_report_nthreads = false;
     __G->when_fast_output = 'A'; // Type detection
     __G->fast_output = true;
+    __G->line_terminator = '\n';
     // setvbuf(stdout, NULL, _IOLBF, 0);
     fcntl(STDOUT_FILENO, F_SETPIPE_SZ, 1048576); // 1 MB (up to /proc/sys/fs/pipe-max-size)
 
@@ -1530,14 +1535,16 @@ bool append_output_buffer_with_color(GlobalContext *__G, ThreadLocal *__tl,
         dst += name_len;
         if (tail_slash)
             *dst++ = '/';
-        memcpy(dst, "\033[0m\n", 5);
-        dst += 5;
+        memcpy(dst, "\033[0m", 4);
+        dst += 4;
+        *dst++ = __G->line_terminator;
+        // memcpy(dst, "\n", 1);
     } else {
         memcpy(dst, name, name_len);
         dst += name_len;
         if (tail_slash)
             *dst++ = '/';
-        *dst++ = '\n';
+        *dst++ = __G->line_terminator;
     }
 
     __tl->output_buffer->len += line_len;
@@ -1567,7 +1574,7 @@ bool append_output_buffer(GlobalContext *__G, ThreadLocal *__tl, const char *pat
     dst += path_len;
     if (append_slash)
         *dst++ = '/';
-    *dst++ = '\n';
+    *dst++ = __G->line_terminator;
     __tl->output_buffer->len += line_len;
     return true;
 }

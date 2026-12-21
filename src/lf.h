@@ -649,6 +649,7 @@ typedef struct {
     bool count_errors;
     bool count;
     bool count_silently;
+    char line_terminator;
 } GlobalContext;
 
 // LOG LEVELS
