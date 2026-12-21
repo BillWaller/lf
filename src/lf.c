@@ -2212,8 +2212,7 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
                 /*╭──────────────────────────────────────────────────────────────╮
                   │ STAGE BUFFERING                                              │
                   ╰──────────────────────────────────────────────────────────────╯*/
-                if (__G->max_depth != 0 &&
-                    __tl->depth < __G->max_depth &&
+                if ((__G->max_depth == 0 || __tl->depth < __G->max_depth) &&
                     !cycle_found) {
                     if (__tl->stage_idx >= STAGE_NODES - 1)
                         flush_stage_buffer(__G, __tl);
