@@ -99,7 +99,7 @@ int main(int argc, char **argv) {
         return EXIT_FAILURE;
     }
     if (pid == 0) {
-        execv(eargv[0], eargv);
+        execvp(eargv[0], eargv);
         perror("execvp");
         _exit(errno == ENOENT ? 127 : 126);
     }

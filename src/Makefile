@@ -49,7 +49,7 @@ INSTALL_BIN_DIR:=$(PREFIX)/bin
 INSTALL_MAN_DIR:=$(PREFIX)/man/man1
 CX:=-std=gnu2y
 CC:=gcc $(CX)
-BINEXES:=lf $(EXP0) $(EXP1) $(EXP2) $(EXP3)
+BINEXES:=lf timer $(EXP0) $(EXP1) $(EXP2) $(EXP3)
 MANPAGES:=lf.1.gz
 COMMON_HDRS:=lf.h
 COMMON_SRCS:=lf.c
@@ -96,6 +96,9 @@ man: $(MANPAGES)
 lf: lf.c lf.h
 	$(CC) $(CC_EXTRA) $< -o $@ $(LDFLAGS)
 
+timer: timer.c
+	$(CC) $(CC_EXTRA) $< -o $@ $(LDFLAGS)
+
 $(EXP0): $(EXP0).c $(EXP0).h
 	$(CC) $(CC_EXTRA) $< -o $@ $(LDFLAGS)
 
@@ -127,7 +130,7 @@ clean:
 	*.cflow *.gc.. *.out *.1 *.1.gz CMakeFiles cmake_install.cmake \
 	   	CMakeCache.txt CMakefile CMAKE_BUILD_TYPE=Debug gdb.log \
 		lf_[0-9]*.[ch] helgrind/helgrind_s[0-9].out helgrind/target \
-		lf.debug lf.help lf_debug lf_help \
+		lf.debug lf.help lf_debug lf_help timer \
 		      helgrind/helgrind.out perf.data*
 
 helgrind:
@@ -154,6 +157,7 @@ install:
 	install -CDp libs    -t $(INSTALL_BIN_DIR)
 	install -CDp lf.1.gz -t $(INSTALL_MAN_DIR)
 	install -CDp lfsort	 -t $(INSTALL_BIN_DIR)
+	install -CDp timer 	 -t $(INSTALL_BIN_DIR)
 	./chkinst Makefile $(PREFIX)
 
 install_man:

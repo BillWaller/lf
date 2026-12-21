@@ -44,30 +44,32 @@ if [ "$PREFIX" != "" ]; then
         exit 1
     fi
 fi
-file="lf"
-install_path=$PREFIX/bin/$file
-while [ "$install_path" != "$found_path" ]; do
-    found_path=$(whence $file)
-    if [ "$install_path" != "$found_path" ]; then
-        perror "$red$found_path not first in PATH$reset"
-        REPLY=$(enterchr "May I delete $found_path? (y/n)->")
-        echo
-        if [ "$REPLY" == "y" ] || [ "$REPLY" = "Y" ]; then
-            if [ ! -w $found_path ]; then
-                perror "$red""insufficient permissions to delete""$found_path$reset"
-                echo "Enter the following command to delete $found_path:"
-                echo "sudo rm -f $found_path"
-                echo "and run chkinst again"
-                exit 1
-            else
-                rm -f $found_path
-                echo $found_path deleted
-                hash -r
+for file in $(echo "lf
+timer"); do
+    install_path=$PREFIX/bin/$file
+    while [ "$install_path" != "$found_path" ]; do
+        found_path=$(whence $file)
+        if [ "$install_path" != "$found_path" ]; then
+            perror "$red$found_path not first in PATH$reset"
+            REPLY=$(enterchr "May I delete $found_path? (y/n)->")
+            echo
+            if [ "$REPLY" == "y" ] || [ "$REPLY" = "Y" ]; then
+                if [ ! -w $found_path ]; then
+                    perror "$red""insufficient permissions to delete""$found_path$reset"
+                    echo "Enter the following command to delete $found_path:"
+                    echo "sudo rm -f $found_path"
+                    echo "and run chkinst again"
+                    exit 1
+                else
+                    rm -f $found_path
+                    echo $found_path deleted
+                    hash -r
+                fi
             fi
+        else
+            echo $green$found_path ok$reset
         fi
-    else
-        echo $green$found_path ok$reset
-    fi
+    done
 done
 file="lf.1.gz"
 if [ "$MANPATH" = "" ]; then
