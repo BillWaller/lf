@@ -1,4 +1,4 @@
-/*  lf2.h
+/*  lf.h
     lf header file
     lf - A lightning fast, lock-free, multi-threaded file finder for linux
     Copyright © Bill Waller 2025, 2026

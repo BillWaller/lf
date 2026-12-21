@@ -1,8 +1,7 @@
 /*  lf.h
-    lf header file
     lf - A lightning fast, lock-free, multi-threaded file finder for linux
     Copyright © Bill Waller 2025, 2026
-    MIT License
+    MIT_LICENSE
     billxwaller@gmail.com
     7t5v3xbwlf
  */
@@ -704,7 +703,7 @@ size_t strnz__cat(char *, const char *, size_t);
 size_t strnz__pcat(char *d, size_t pos, const char *s, size_t max_len);
 char *strerror__r(int errnum, char *buf, size_t buflen);
 void get_proc_memory();
-void iso8601_timestamp(GlobalContext *__G, LogCtx *log_ctx, bool local);
+void iso8601_timestamp(LogCtx *log_ctx, bool local);
 void coders_timestamp(LogCtx *log_ctx);
 void initialize_timer(GlobalContext *__G, LogCtx *log_ctx);
 void initialize_thread_timer(GlobalContext *__G, LogCtx *log_ctx);
