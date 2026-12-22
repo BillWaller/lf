@@ -31,10 +31,6 @@
     * [B1 - find /home/bill](#b1---find-homebill)
     * [B2 - ./lf -F -H /home/bill](#b2---lf--f--h-homebill)
     * [B3 - fd . -H -I /home/bill](#b3---fd---h--i-homebill)
-  * [Benchmark Comparison - Set C](#benchmark-comparison---set-c)
-    * [C1 - find -O3 /home/bill](#c1---find--o3-homebill)
-    * [C2 - ./lf -F -H -CN /home/bill](#c2---lf--f--h--cn-homebill)
-    * [C3 - fd . -H -I /home/bill](#c3---fd---h--i-homebill)
   * [Benchmark Notes and Disclaimer](#benchmark-notes-and-disclaimer)
   * [Comparative Executable Sizes](#comparative-executable-sizes)
     * [Find](#find)
@@ -291,40 +287,6 @@ expected 456484 files, found 456484 files
 0.80user 0.59system 0:00.24elapsed 582%CPU (0avgtext+0avgdata 50404maxresident)k
 0inputs+0outputs (0major+12931minor)pagefaults 0swaps
 expected 456484 files, found 456484 files
-
-## Benchmark Comparison - Set C
-
-In set C, we have deleted Google Chrome's cache directory, which contains a
-large number of files. Obviously, lf has a clear advantage with larger directories. The start-up time remains relatively constant, but once the finder's start traversing directories, lf runs ahead with a strong advantage.
-
-
-| Run | Command               | Ms. | CPU% | Memory | Faults | Files   |  vsw | isw |
-| :-- | :-------------------- | --: | ---: | -----: | -----: | ------- | ---: | --: |
-| C1  | find -O3 /home/bill   | 624 |   99 | 13,168 |  3,449 | 341,227 |    1 |  24 |
-| C3  | fd . -H -I /home/bill | 121 |  902 | 45,936 | 11,903 | 341,226 | 3790 | 119 |
-| C2  | lf -F -H /home/bill   |  60 | 1050 | 62,612 |  1,007 | 341,226 |   55 |   8 |
-
-
-### C1 - find -O3 /home/bill
-
-/usr/bin/find -O3 /home/bill
-real 0.624s, user 0.280s, sys  0.342s, cpu 99.7%
-maxrss 13168 KB, minflt 3449, majflt 0, nvcsw 1, nivcsw 24
-found 341227 files
-
-### C2 - ./lf -F -H -CN /home/bill
-
-./lf -F -H -CN /home/bill
-real 0.060s, user 0.131s, sys  0.497s, cpu 1050.1%
-maxrss 62612 KB, minflt 1007, majflt 0, nvcsw 55, nivcsw 8
-expected 341226 files, found 341226 files
-
-### C3 - fd . -H -I /home/bill
-
-/usr/bin/fd . -H -I /home/bill
-real 0.121s, user 0.560s, sys  0.527s, cpu 902.4%
-maxrss 45936 KB, minflt 11903, majflt 0, nvcsw 3790, nivcsw 119
-expected 341226 files, found 341226 files
 
 ---
 

@@ -1,1 +1,1 @@
-gdb -x cmds.gdb -q --args ./lf -n -td  -d1 /home/bill
+gdb -x cmds.gdb -q --args ./lf lf_test_dir

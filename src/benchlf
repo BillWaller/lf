@@ -10,7 +10,7 @@
 directory="/home/bill"
 
 a[0]="/usr/bin/find -O3 $directory"
-a[1]="./lf -F -H -CN $directory"
+a[1]="./lf -F -H -CN -T15 $directory"
 a[2]="/usr/bin/fd . -H -I $directory"
 PUT="./lf"
 flag=""

@@ -10,7 +10,11 @@
 directory="/home/bill"
 
 a[0]="find -O3 $directory"
-a[1]="./lf -F -H $directory"
+a[1]="./lf -F -H -T12 $directory"
+a[2]="./lf -F -H -T13 $directory"
+a[3]="./lf -F -H -T14 $directory"
+a[4]="./lf -F -H -T15 $directory"
+a[5]="./lf -F -H -T16 $directory"
 PUT="./lf"
 flag=""
 red="[0;31m"
@@ -27,9 +31,9 @@ for i in "${!a[@]}"; do
         /bin/time -o time.out $CommandStr >$outfile
         wc -l $outfile | cut -d' ' -f1 >wc.out
     else
-        /bin/time -o time.out $CommandStr | wc -l >wc.out
+        ./timer -o time.out $CommandStr | wc -l >wc.out
     fi
-    grep -v "^Command" time.out
+    cat time.out
     if [ "$Command" = "find" ]; then
         expected=$(cat wc.out)
         expected=$(($expected - 1))

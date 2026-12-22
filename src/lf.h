@@ -467,9 +467,11 @@ typedef struct {
     ExtSlot slots[EXT_MAP_CAP];
 } ExtColorMap;
 
-typedef enum { GLOB_EXACT,
-               GLOB_SUFFIX,
-               GLOB_FNMATCH } GlobKind;
+typedef enum {
+    GLOB_FNMATCH = 0,
+    GLOB_SUFFIX,
+    GLOB_EXACT
+} GlobKind;
 
 typedef struct {
     const char *pattern; // for GLOB_SUFFIX, points past '*' (e.g. "~")

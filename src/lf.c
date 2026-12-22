@@ -3233,7 +3233,25 @@ static void parse_ls_colors(DirColors *dc) {
             ext_map_insert(&dc->ext_map, ext, ext_len, code);
         else if (ext[0] == '*' || ext[0] == '.') {
             dc->globs = realloc(dc->globs, (dc->glob_count + 1) * sizeof(ColorRule));
-            dc->globs[dc->glob_count++] = (ColorRule){.pattern = (char *)ext, .code = (char *)code};
+
+            const char *pat = ext;
+            GlobKind kind = GLOB_FNMATCH;
+            size_t pat_len = strlen(ext);
+
+            if (ext[0] == '*' && !strpbrk(ext + 1, "*?[")) {
+                pat = ext + 1;         // strip leading '*', points to "Makefile"
+                pat_len = pat_len - 1; // 8
+                kind = GLOB_SUFFIX;    // matches "Makefile", "GNUmakefile", etc.
+            } else if (!strpbrk(ext, "*?[")) {
+                kind = GLOB_EXACT; // exact match (e.g., ".gitignore" or "Makefile")
+            }
+
+            dc->globs[dc->glob_count++] = (ColorRule){
+                .pattern = (char *)pat,
+                .code = (char *)code,
+                .len = pat_len,
+                .kind = kind,
+            };
         } else if (strcmp(ext, "rs") == 0)
             dc->rs = code;
         else if (strcmp(ext, "fi") == 0)
@@ -3424,22 +3442,24 @@ static inline const char *lookup_ext_color(ThreadLocal *__tl, const DirColors *d
             if (__tl->d_name_len >= r->len && memcmp(__tl->d_name + __tl->d_name_len - r->len, r->pattern, r->len) == 0)
                 return r->code;
         } else if (r->kind == GLOB_EXACT) {
-            if (__tl->d_name_len == r->len && memcmp(__tl->d_name, r->pattern, r->len) == 0)
+            if (__tl->d_name_len == r->len &&
+                memcmp(__tl->d_name, r->pattern, r->len) == 0)
                 return r->code;
         } else if (fnmatch(r->pattern, __tl->d_name, 0) == 0) {
             return r->code;
         }
     }
-    if (!__tl->ext_uppercase) {
+    if (!__tl->ext_uppercase) { // if true, we already checked the lowercase version
+        // Convert the filename to lowercase for case-insensitive extension matching
         for (size_t i = 0; i < __tl->d_name_len; i++) {
             if (__tl->d_name[i] >= 'A' && __tl->d_name[i] <= 'Z') {
                 __tl->tmp_name[i] = __tl->d_name[i] + 32;
-                __tl->ext_uppercase = true;
+                __tl->ext_uppercase = true; // found uppercase letter
             } else
                 __tl->tmp_name[i] = __tl->d_name[i];
         }
         __tl->tmp_name[__tl->d_name_len] = '\0';
-        if (!__tl->ext_uppercase)
+        if (!__tl->ext_uppercase) // No need to recurse
             return dc->fi;
         n = __tl->tmp_name;
         len = __tl->d_name_len;

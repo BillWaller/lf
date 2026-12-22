@@ -44,21 +44,25 @@ int main(int argc, char **argv) {
     char *eargv[MAXARGS];
     struct timespec start, end;
     FILE *out_fp = stdout;
-    if (argc > 1 && strcmp(argv[1], "--help") == 0) {
+    if (argc > 1 && ((strcmp(argv[1], "--help") == 0) ||
+                     (strcmp(argv[1], "-h") == 0))) {
         printf("Usage: %s [-o output_file] <command>\n", argv[0]);
-        printf("Run a command and measure its execution time and resource usage.\n");
+        printf("Run command and report time and resource usage.\n");
         printf("Options:\n");
-        printf("  -o output_file   Write the output to the specified file instead of stdout.\n");
-        printf("  --help           Show this help message and exit.\n\n");
-        printf("  real - elapsed (wall clock)                     \n");
-        printf("  user - time spent executing user instructions   \n");
-        printf("   sys - time spent executing kernel instructions \n");
-        printf("   cpu - sum of run time for all cpus             \n");
-        printf("maxrss - maximum memory resident set size         \n");
-        printf("minflt - minor faults                             \n");
-        printf("majflt - major faults                             \n");
-        printf(" nvcsw - number of voluntary context switches     \n");
-        printf("nivcsw - number of involuntary context switches   \n");
+        printf("  -o output_file   Write output to specified file. \n");
+        printf("  -h, --help       Show this help message and exit.\n\n");
+        printf("Output:\n");
+        printf(" Label - Description\n");
+        printf("------ - ----------------------------------\n");
+        printf("  real - elapsed (wall clock)              \n");
+        printf("  user - time executing user instructions  \n");
+        printf("   sys - time executing kernel instructions\n");
+        printf("   cpu - sum of run times for all cpus     \n");
+        printf("maxrss - maximum memory resident set size  \n");
+        printf("minflt - minor page faults                 \n");
+        printf("majflt - major page faults                 \n");
+        printf(" nvcsw - voluntary context switches        \n");
+        printf("nivcsw - involuntary context switches      \n");
         return 0;
     }
     if (argc == 1) {
