@@ -19,6 +19,7 @@ if [ "$#" == "1" ]; then
     if [ -d "$1" ]; then
         PREFIX=$1
         echo using PREFIX=$PREFIX from $from
+        f_prefix=1
     else
         echo "Prefix directory $1 does not exist"
         echo "Usage: $0 <prefix>"
@@ -29,15 +30,17 @@ if [ "$LF_HOME" != "" ]; then
     if [ -d "$LF_HOME" ]; then
         PREFIX=$LF_HOME
         echo using PREFIX=$PREFIX from LF_HOME environment variable
+        f_prefix=1
     else
         echo "LF_HOME directory $LF_HOME does not exist"
         echo "Usage: $0 <prefix>"
         exit 1
     fi
 fi
-if [ "$PREFIX" != "" ]; then
+if [ "$f_prefix" != "1" ] && [ "$PREFIX" != "" ]; then
     if [ -d "$PREFIX" ]; then
         echo using PREFIX=$PREFIX from environment variable
+        f_prefix=1
     else
         echo "PREFIX directory $PREFIX does not exist"
         echo "Usage: $0 <prefix>"
@@ -71,6 +74,7 @@ timer"); do
         fi
     done
 done
+hash -r
 file="lf.1.gz"
 if [ "$MANPATH" = "" ]; then
     MANPATH=$(manpath) >/dev/null 2>&1

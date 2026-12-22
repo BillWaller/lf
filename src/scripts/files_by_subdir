@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# files_by_subdir
+# Count the number of files in each subdirectory of a specified directory
+# lf - A lightning fast, lock-free, multi-threaded file finder for linux
+# Copyright © Bill Waller 2025, 2026
+# MIT License
+# billxwaller@gmail.com
+# 7t5v3xbwlf
+#
+# lf dosen't work as the object of xargs, so we have to use a while loop to
+# read the output of lf and count the files in each subdirectory.
+# xargs outputs a space delimited list of arguments, which lf is not
+# designed to process. There are few cases where this would be useful, so
+# it is not implemented. lf was designed to be interactive, not a batch
+# processing tool. No problem, we just use a while loop to read the output
+# of which we process with lf to count the files in each directory.
+#
+# Notice that lf is both a producer and consumer in this script. Notice
+# that we include the base directory in the output, so we can see the total
+# number of files in the base directory and all of its subdirectories.
+#
+# Notice also that the total number of files counted is equivalent to running
+# "lf -H $base_path | wc -l" and is useful for verifying that the script is
+# working correctly.
+#
+# The output is formatted to be human readable for finicky humans, with the
+# directory name left justified and the file count right justified.
+
+if [ $# -ne 1 ]; then
+    echo "Usage: $0 <base_directory>"
+    exit 1
+fi
+if [ ! -d "$1" ]; then
+    echo "Error: $1 is not a directory"
+    exit 1
+fi
+base_path=$1
+files=$(lf -H -d1 $1 | wc -l)
+{
+    echo $base_path $files
+    for file in $(lf -d1 -td -H $base_path | sort); do
+        files=$(lf -H $file | wc -l)
+        echo $file $files
+    done
+} | sed 's/\/$//' | awk '{
+        printf("%-40s %9d\n", $1, $2)
+        files=files+$2
+    }
+END{
+    printf("%-40s %9d\n", "Total", files)
+}'

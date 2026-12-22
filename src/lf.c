@@ -246,9 +246,9 @@ static struct argp_option options[] = {
     {_(""), 0, 0, OPTION_DOC | OPTION_NO_USAGE, _(""), 80},
     {"", 0, 0, OPTION_DOC | OPTION_NO_USAGE, ORANGE("LOGGING"), 81},
     {"disp_log", 'D', "CIE4YNDAOTSLZX", 0,
-     GREEN("C-CONFIG, I- INFO, E-ERROR, 4-DEBUG, Y-CYCLE, B-BADLINK, N-ENQUEUE, D-DEQUEUE, A-ALL, O-ONLY_ERRORS, T-THREADS, S-SPIN_COUNT, L-LOCAL_TIME, Z-ZULU_TIME, X-CODER_TIME, Y and B enable follow_links"),
+     GREEN("C-CONFIG, I- INFO, E-ERROR, 4-DEBUG, Y-CYCLE, B-BADLINK, N-ENQUEUE, D-DEQUEUE, A-ALL, O-ONLY_ERRORS, T-THREADS, S-SPIN_COUNT, L-LOCAL_TIME, Z-ZULU_TIME, X-CODER_TIME"),
      83},
-    {"file_log", 'l', "IE4YNDATSLZX", 0, GREEN("I- INFO, E-ERROR, 4-DEBUG, Y-CYCLE, B-BADLINK, N-ENQUEUE, D-DEQUEUE, A-ALL, L-LOCAL_TIME, Z-ZULU_TIME, X-CODER_TIME, Y and B enable follow_links"),
+    {"file_log", 'l', "IE4YNDATSLZX", 0, GREEN("I- INFO, E-ERROR, 4-DEBUG, Y-CYCLE, B-BADLINK, N-ENQUEUE, D-DEQUEUE, A-ALL, L-LOCAL_TIME, Z-ZULU_TIME, X-CODER_TIME"),
      84},
     {_(""), 0, 0, OPTION_DOC | OPTION_NO_USAGE, _(""), 90},
     {"", 0, 0, OPTION_DOC | OPTION_NO_USAGE, ORANGE("OTHER"), 91},
@@ -971,12 +971,10 @@ void debug_out(GlobalContext *__G, int argc, char **argv) {
     fprintf(stderr, _("  O-only errors  %s\n"),
             __G->disp_level_mask & ll_t[ONLY_ERRORS].bits ? _("true")
                                                           : _("|    false"));
+    fprintf(stderr, _("  f_colors       %s\n"),
+            __G->f_colors ? _("true") : _("|    false"));
     fprintf(stderr, "\n");
     fprintf(stderr, _("Search directory: %s\n\n"), __G->base_path);
-    if (__G->max_depth == 0)
-        fprintf(stderr, _("Max depth 0 (unlimited)\n\n"));
-    else
-        fprintf(stderr, _("Max depth %d\n\n"), __G->max_depth);
     fprintf(
         stderr,
         _("File types preceeded by an asterisk (\"*\") will be included:\n\n"));
@@ -1058,8 +1056,10 @@ void debug_out(GlobalContext *__G, int argc, char **argv) {
         ssnprintf(buffer, 32, "%ld %s", size, units[i]);
         fprintf(stderr, _("Minimum file size: %s\n"), buffer);
     }
-    if (__G->max_depth)
-        fprintf(stderr, _("Max depth: %d\n"), __G->max_depth);
+    if (__G->max_depth == 0)
+        fprintf(stderr, _("Max depth 0 (unlimited)\n\n"));
+    else
+        fprintf(stderr, _("Max depth %d\n\n"), __G->max_depth);
     if (__G->ignore_case)
         fprintf(stderr, _("Ignore case in regex matching.\n"));
     if (__G->include_hidden)
@@ -1070,7 +1070,7 @@ void debug_out(GlobalContext *__G, int argc, char **argv) {
         fprintf(stderr, _("Sort output in ascending order.\n"));
     if (__G->sort_reverse)
         fprintf(stderr, _("Sort output in reverse order.\n"));
-    fprintf(stderr, "QueueNode size: %zu bytes\n", sizeof(QueueNode));
+    fprintf(stderr, "QueueNodes: %d, size: %zu, arena: %zu Kb\n", QUEUE_NODES, sizeof(QueueNode), sizeof(QueueNode) * QUEUE_NODES / 1024);
     return;
 }
 /*╭──────────────────────────────────────────────────────────────╮
@@ -1538,7 +1538,6 @@ bool append_output_buffer_with_color(GlobalContext *__G, ThreadLocal *__tl,
         memcpy(dst, "\033[0m", 4);
         dst += 4;
         *dst++ = __G->line_terminator;
-        // memcpy(dst, "\n", 1);
     } else {
         memcpy(dst, name, name_len);
         dst += name_len;
@@ -1738,10 +1737,10 @@ bool mpmc_enqueue(GlobalContext *__G, QueueNode *node, const char *path, size_t 
         uint32_t seq = atomic_load_explicit(&__G->ring[pos & QUEUE_MASK].sequence,
                                             memory_order_acquire);
         intptr_t diff = (intptr_t)seq - (intptr_t)pos;
-        if (diff == 0) { // Success
+        if (likely(diff == 0)) { // Success
             if (atomic_compare_exchange_weak_explicit(&__G->enqueue_pos, &pos, pos + 1, memory_order_acquire, memory_order_relaxed))
                 break;
-        } else if (diff < 0) { // Queue full
+        } else if (unlikely(diff < 0)) { // Queue full
             return false;
         } else { // Contended, try again
             pos = atomic_load_explicit(&__G->enqueue_pos, memory_order_relaxed);
@@ -1847,7 +1846,7 @@ bool mpmc_dequeue(GlobalContext *__G, uint32_t *q_pos) {
             spin_count = 0;
             continue;
         }
-        if (diff < 0) {
+        if (unlikely(diff < 0)) {
             uint32_t active_tasks = atomic_load_explicit(&__G->active_tasks, memory_order_acquire);
             if (unlikely(active_tasks == 0)) {
                 uint32_t check_pos = atomic_load_explicit(&__G->dequeue_pos, memory_order_acquire);
@@ -2052,16 +2051,16 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
         .flags = O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOATIME,
         .mode = 0};
     how.resolve = RESOLVE_NO_MAGICLINKS;
-    if (!__G->follow_links)
+    if (likely(!__G->follow_links))
         how.resolve |= RESOLVE_NO_SYMLINKS;
-    if (__G->xdev)
+    if (unlikely(__G->xdev))
         how.resolve |= RESOLVE_NO_XDEV;
     __tl->dir_fd = openat2(AT_FDCWD, __tl->path, &how, sizeof(struct open_how));
-    if (__tl->dir_fd == -1 && errno == 1) {
+    if (unlikely(__tl->dir_fd == -1 && errno == 1)) {
         how.flags &= ~(O_NOATIME);
         __tl->dir_fd = openat2(AT_FDCWD, __tl->path, &how, sizeof(struct open_how));
     }
-    if (__tl->dir_fd == -1) {
+    if (unlikely(__tl->dir_fd == -1)) {
         if (__G->f_logging) {
             lf_log(ERROR, "OPEN_FAIL,%s,%s", __tl->path, strerror(errno));
         } else
@@ -2071,13 +2070,13 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
     }
     while (1) {
         nread = getdents64(__tl->dir_fd, __tl->dir_buf, DIR_BUF_SIZE);
-        if (nread == -1) {
+        if (unlikely(nread == -1)) {
             atomic_fetch_add(&__G->error_count, 1);
             if (__G->f_logging)
                 lf_log(ERROR, "READDIR_FAIL,%s,%s", __tl->path, strerror(errno));
             break;
         }
-        if (nread == 0)
+        if (unlikely(nread == 0))
             break;
         for (uint32_t bpos = 0; bpos < (size_t)nread;) {
             entry = (struct linux_dirent64 *)(__tl->dir_buf + bpos);
@@ -2089,8 +2088,8 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
             /*╭──────────────────────────────────────────────────────────────╮
               │ FILTER DIRECTORY ENTRIES                                     │
               ╰──────────────────────────────────────────────────────────────╯*/
-            if (actual_type == DT_DIR) {
-                if (entry->d_name[0] == '.') {
+            if (unlikely(actual_type == DT_DIR)) {
+                if (unlikely(entry->d_name[0] == '.')) {
                     if (entry->d_name[1] == '\0')
                         continue;
                     if (entry->d_name[1] == '.' && entry->d_name[2] == '\0')
@@ -2104,9 +2103,9 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
               ╰──────────────────────────────────────────────────────────────╯*/
             // Only evaluate the complex logging mask arrays if logging is
             // explicitly active
-            if (actual_type == DT_LNK && (__G->follow_links ||
-                                          __G->cycle_check ||
-                                          __G->badlink_check)) {
+            if (unlikely(actual_type == DT_LNK && (__G->follow_links ||
+                                                   __G->cycle_check ||
+                                                   __G->badlink_check))) {
                 rc = fstatat(__tl->dir_fd, entry->d_name,
                              __tl->sb,
                              AT_SYMLINK_NOFOLLOW);
@@ -2165,14 +2164,15 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
             /*╭──────────────────────────────────────────────────────────────╮
               │ DIRECTORY PROCESSING                                         │
               ╰──────────────────────────────────────────────────────────────╯*/
-            if (__tl->effective_type == DT_DIR) {
+            if (unlikely(__tl->effective_type == DT_DIR)) {
                 __tl->depth = __G->queue[__tl->queue_idx].depth + 1;
                 /*╭──────────────────────────────────────────────────────────╮
                   │ HIGH-PERFORMANCE CYCLE DETECTION (IF LINKS FOLLOWED)     │
                   ╰──────────────────────────────────────────────────────────╯*/
                 bool cycle_found = false;
-                if (actual_type == DT_LNK &&
-                    (__G->follow_links || __G->cycle_check)) {
+                if (unlikely((actual_type == DT_LNK &&
+                              __G->follow_links) ||
+                             __G->cycle_check)) {
                     char target_path[MAX_PATH_LEN];
                     int len = readlinkat(__tl->dir_fd, entry->d_name, target_path,
                                          sizeof(target_path) - 1);
@@ -2219,9 +2219,9 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
                 /*╭──────────────────────────────────────────────────────────────╮
                   │ STAGE BUFFERING                                              │
                   ╰──────────────────────────────────────────────────────────────╯*/
-                if ((__G->max_depth == 0 || __tl->depth < __G->max_depth) &&
-                    !cycle_found) {
-                    if (__tl->stage_idx >= STAGE_NODES - 1)
+                if (likely((__G->max_depth == 0 || __tl->depth < __G->max_depth) &&
+                           !cycle_found)) {
+                    if (unlikely(__tl->stage_idx >= STAGE_NODES - 1))
                         flush_stage_buffer(__G, __tl);
                     __tl->d_name = entry->d_name;
 #ifdef DEBUGT
@@ -2238,44 +2238,27 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
                     stage->name[__tl->d_name_len] = '\0';
                     __tl->stage_idx++;
                 }
-                /*╭──────────────────────────────────────────────────────────────╮
-                  │ CONDITIONALLY PRINT AS DIRECTORY                             │
-                  ╰──────────────────────────────────────────────────────────────╯*/
-                if (entry->d_name[0] == '.') {
-                    if (!__G->include_hidden && !__G->hidden_only)
-                        continue;
-                } else {
-                    if (__G->hidden_only)
-                        continue;
-                }
-                if (!__G->only_errors) {
-                    build_path(__tl, entry->d_name);
-                    print_file(__G, __tl);
-                    __tl->path[__tl->parent_path_len] = '\0';
-                }
+            }
+            /*╭──────────────────────────────────────────────────────────────╮
+              │ PRINT                                                        │
+              ╰──────────────────────────────────────────────────────────────╯*/
+            if (unlikely(entry->d_name[0] == '.')) {
+                if (!__G->include_hidden && !__G->hidden_only)
+                    continue;
             } else {
-                /*╭──────────────────────────────────────────────────────────────╮
-                  │ FILE PROCESSING FAST-PATH                                    │
-                  ╰──────────────────────────────────────────────────────────────╯*/
-                if (entry->d_name[0] == '.') {
-                    if (!__G->include_hidden && !__G->hidden_only)
-                        continue;
-                } else {
-                    if (__G->hidden_only)
-                        continue;
-                }
-                // if (__tl->path[0] != '\0' && !__G->only_errors) {
-                if (!__G->only_errors) {
-                    build_path(__tl, entry->d_name);
-                    print_file(__G, __tl);
-                    __tl->path[__tl->parent_path_len] = '\0';
-                }
+                if (unlikely(__G->hidden_only))
+                    continue;
+            }
+            if (unlikely(!__G->only_errors)) {
+                build_path(__tl, entry->d_name);
+                print_file(__G, __tl);
+                __tl->path[__tl->parent_path_len] = '\0';
             }
         }
     }
     close(__tl->dir_fd);
     flush_output_buffer(__G, __tl);
-    if (__tl->stage_idx > 0)
+    if (likely(__tl->stage_idx > 0))
         flush_stage_buffer(__G, __tl);
     return NULL;
 }
@@ -2345,7 +2328,7 @@ void build_path(ThreadLocal *__tl, char *file_name) {
  */
 int print_file(GlobalContext *__G, ThreadLocal *__tl) {
     while (1) {
-        if (__G->suppress_types & lf_type_mask[__tl->effective_type])
+        if (unlikely(__G->suppress_types & lf_type_mask[__tl->effective_type]))
             break;
         // Exclude non-matching files
         if (unlikely(__G->flags & LF_REGEX)) {
@@ -2415,7 +2398,7 @@ int print_file(GlobalContext *__G, ThreadLocal *__tl) {
         size_t path_len = __tl->path_len;
         if (unlikely(__G->count_silently))
             break;
-        if (path_len > 2 && path[0] == '.' && path[1] == '/') {
+        if (unlikely(path_len > 2 && path[0] == '.' && path[1] == '/')) {
             path += 2;
             path_len -= 2;
         }
