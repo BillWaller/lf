@@ -187,9 +187,6 @@ unsigned char const lf_type_mask[15] = {
     0, 0b00000001, 0b00000010, 0, 0b00000100, 0, 0b00001000, 0,
     0b00010000, 0, 0b00100000, 0, 0b01000000, 0, 0b10000000};
 
-/*╭──────────────────────────────────────────────────────────────╮
-  │ ARGP_OPTIONS                                                 │
-  ╰──────────────────────────────────────────────────────────────╯*/
 static struct argp_option options[] = {
 
     // General Options
@@ -256,9 +253,6 @@ static struct argp_option options[] = {
     {0},
 };
 
-/*╭──────────────────────────────────────────────────────────────╮
-  │ PARSE_OPT                                                    │
-  ╰──────────────────────────────────────────────────────────────╯*/
 /**
  * @brief Parses command-line options and arguments.
  *
@@ -637,17 +631,11 @@ static error_t parse_opt(int key, char *arg, struct argp_state *state) {
 static struct argp argp = {options, parse_opt, args_doc, doc,
                            nullptr, nullptr, nullptr};
 
-/*╭──────────────────────────────────────────────────────────────╮
-  │ MAIN                                                         │
-  ╰──────────────────────────────────────────────────────────────╯*/
 
 int main(int argc, char **argv) {
     setlocale(LC_NUMERIC, "");
     int stack_base;
     mm.stack_base = (uintptr_t)&stack_base;
-    /*╭──────────────────────────────────────────────────────────────╮
-      │ INITIALIZE GlobalContext __G                                 │
-      ╰──────────────────────────────────────────────────────────────╯*/
     // GlobalContext __g;
     // GlobalContext *__G = &__g;
     GlobalContext *__G = (GlobalContext *)calloc(1, sizeof(GlobalContext));
@@ -736,9 +724,6 @@ int main(int argc, char **argv) {
     }
     if (__G->base_path[0] == '\0')
         strnz__cpy(__G->base_path, ".", MAXLEN - 1);
-    /*╭──────────────────────────────────────────────────────────────╮
-      │ ALLOCATE THREAD COUNTS                                       │
-      ╰──────────────────────────────────────────────────────────────╯*/
     int nprocs = get_nprocs();
     // Normalize __G->nthreads
     if (__G->nthreads >= nprocs)
@@ -774,9 +759,6 @@ int main(int argc, char **argv) {
         __G->dir_code = __G->dc.di;
         __G->dir_code_len = strlen(__G->dc.di);
     }
-    /*╭──────────────────────────────────────────────────────────────╮
-      │ DETERMINE OUTPUT TYPE AND SET FAST_OUTPUT                    │
-      ╰──────────────────────────────────────────────────────────────╯*/
     __G->fast_output = true;
     if (__G->when_fast_output == 'A')
         __G->fast_output = true;
@@ -804,9 +786,6 @@ int main(int argc, char **argv) {
             __G->fast_output = false;
     }
     termination_status = TS_SUCCESS;
-    /*╭──────────────────────────────────────────────────────────────╮
-      │ RUN_LF OR SORT_LF_OUTPUT                                     │
-      ╰──────────────────────────────────────────────────────────────╯*/
     if (!__G->sort) {
         run_lf(__G, argc, argv);
     } else
@@ -844,9 +823,6 @@ int main(int argc, char **argv) {
  * @return Returns 0 on success, or a non-zero value on failure.
  */
 int sort_lf_output(GlobalContext *__G, int argc, char **argv) {
-    /*╭──────────────────────────────────────────────────────────────╮
-      │ PREPARE EXTERNAL COMMAND FOR EXECUTION                       │
-      ╰──────────────────────────────────────────────────────────────╯*/
     char *eargv[MAX_ARGS];
     int eargc = 0;
     char arg_str[6][64] = {{0}};
@@ -874,9 +850,6 @@ int sort_lf_output(GlobalContext *__G, int argc, char **argv) {
         eargv[i] = arg_str[i];
     eargv[eargc] = nullptr;
     setenv("LC_ALL", "C", 1); // Set locale to C for consistent sorting
-    /*╭──────────────────────────────────────────────────────────────╮
-      │ FORK AND EXECVP EXTERNAL COMMAND AS RECEIVER                 │
-      ╰──────────────────────────────────────────────────────────────╯*/
     int wstatus;
     int fds[2];
     pipe(fds); // Create the pipes
@@ -896,18 +869,12 @@ int sort_lf_output(GlobalContext *__G, int argc, char **argv) {
     dup2(fds[1], STDOUT_FILENO);         // Clone write pipe to STDOUT_FILENO
     stdout = fdopen(STDOUT_FILENO, "w"); // Reopen STDOUT as a stream
     setvbuf(stdout, NULL, _IOLBF, 0);    //  line buffering
-    /*╭──────────────────────────────────────────────────────────────╮
-      │ RUN_LF AS PROVIDER FOR SORT                                  │
-      ╰──────────────────────────────────────────────────────────────╯*/
     run_lf(__G, argc, argv);
     fclose(stdout);
     close(fds[1]);
     wait(&wstatus);
     return 0;
 }
-/*╭──────────────────────────────────────────────────────────────╮
-  │ DEBUG OUT                                                    │
-  ╰──────────────────────────────────────────────────────────────╯*/
 /**
  * @brief Outputs debug information based on the provided arguments and the
  *        current configuration.
@@ -1073,9 +1040,6 @@ void debug_out(GlobalContext *__G, int argc, char **argv) {
     fprintf(stderr, "QueueNodes: %d, size: %zu, arena: %zu Kb\n", QUEUE_NODES, sizeof(QueueNode), sizeof(QueueNode) * QUEUE_NODES / 1024);
     return;
 }
-/*╭──────────────────────────────────────────────────────────────╮
-  │ RUN_LF                                                       │
-  ╰──────────────────────────────────────────────────────────────╯*/
 /**
  * @brief Initializes the lf program, including regex compilation, logging, and
  *        thread setup.
@@ -1107,9 +1071,6 @@ bool run_lf(GlobalContext *__G, int argc, char **argv) {
     if ((__G->file_level_mask & ll_t[CYCLE].bits) ||
         (__G->disp_level_mask & ll_t[CYCLE].bits))
         __G->cycle_check = true;
-    /*╭──────────────────────────────────────────────────────────────╮
-      │ REGULAR EXPRESSION SETUP                                     │
-      ╰──────────────────────────────────────────────────────────────╯*/
     __G->reg_flags = REG_EXTENDED;
     if (__G->ignore_case)
         __G->reg_flags |= REG_ICASE;
@@ -1147,9 +1108,6 @@ bool run_lf(GlobalContext *__G, int argc, char **argv) {
     rc = stat(__G->base_path, &sb);
     if (rc != 0)
         return false;
-    /*╭──────────────────────────────────────────────────────────────╮
-      │ INITIALIZE ARENAS                                            │
-      ╰──────────────────────────────────────────────────────────────╯*/
     if (__G->f_logging)
         lf_log(INFO, "Initializing lf Memory");
     atomic_init(&__G->enqueue_pos, 0);
@@ -1160,9 +1118,6 @@ bool run_lf(GlobalContext *__G, int argc, char **argv) {
         goto endlf;
     }
     atomic_init(&__G->thread_id, 0);
-    /*╭──────────────────────────────────────────────────────────────╮
-      │ CREATE_ROOT_NODE                                             │
-      ╰──────────────────────────────────────────────────────────────╯*/
     // 4. Resolve the root path string and stat details to populate slot 0
     if (stat(__G->base_path, &sb) == -1) {
         perror("Failed to stat base_path");
@@ -1185,9 +1140,6 @@ bool run_lf(GlobalContext *__G, int argc, char **argv) {
         lf_log(INFO, _("Root path: %s"), __G->base_path);
     // Push the root node into the queue arena
     push_root_node(__G, sb.st_dev, sb.st_ino);
-    /*╭──────────────────────────────────────────────────────────────╮
-      │ LAUNCH THREADS                                               │
-      ╰──────────────────────────────────────────────────────────────╯*/
     if (__G->f_logging)
         lf_log(INFO, _("Starting threads"));
     __G->threads = calloc(__G->nthreads, sizeof(pthread_t));
@@ -1208,9 +1160,6 @@ bool run_lf(GlobalContext *__G, int argc, char **argv) {
             goto endlf;
         }
     }
-/*╭──────────────────────────────────────────────────────────────╮
-  │ THREAD SHUTDOWN                                              │
-  ╰──────────────────────────────────────────────────────────────╯*/
 endlf:
     if (__G->f_logging)
         lf_log(INFO, "Waiting for threads to finish...");
@@ -1226,9 +1175,6 @@ endlf:
     global_arena_destroy(__G);
     return true;
 }
-/*╭──────────────────────────────────────────────────────────────╮
-  │ GLOBAL_ARENA_CREATE                                          │
-  ╰──────────────────────────────────────────────────────────────╯*/
 /**
  * @brief Create a global arena for queue nodes.
  *
@@ -1578,9 +1524,6 @@ bool append_output_buffer(GlobalContext *__G, ThreadLocal *__tl, const char *pat
     return true;
 }
 
-/*╭──────────────────────────────────────────────────────────────╮
-  │ VYUKOV MPMC QUEUE                                            │
-  ╰──────────────────────────────────────────────────────────────╯*/
 /**
  * @brief Allocate a free QueueNode from the global arena.
  *
@@ -1712,9 +1655,6 @@ static inline void node_free_bulk(GlobalContext *__G, const uint32_t *indices, u
 #endif
     }
 }
-/*╭──────────────────────────────────────────────────────────────╮
-  │ MPMC_ENQUEUE                                                 │
-  ╰──────────────────────────────────────────────────────────────╯*/
 /**
  * @brief Enqueue a QueueNode into the MPMC ring buffer.
  *
@@ -1819,9 +1759,6 @@ bool mpmc_bulk_enqueue(GlobalContext *__G, ThreadLocal *__tl) {
     return true;
 }
 
-/*╭──────────────────────────────────────────────────────────────╮
-  │ MPMC_DEQUEUE                                                 │
-  ╰──────────────────────────────────────────────────────────────╯*/
 bool mpmc_dequeue(GlobalContext *__G, uint32_t *q_pos) {
     uint32_t pos = atomic_load_explicit(&__G->dequeue_pos, memory_order_relaxed);
     int spin_count = 0;
@@ -1877,9 +1814,6 @@ bool mpmc_dequeue(GlobalContext *__G, uint32_t *q_pos) {
         pos = atomic_load_explicit(&__G->dequeue_pos, memory_order_relaxed);
     }
 }
-/*╭──────────────────────────────────────────────────────────────╮
-  │ WORKER                                                       │
-  ╰──────────────────────────────────────────────────────────────╯*/
 /**
  * @brief Worker thread function for processing directory nodes.
  *
@@ -1909,9 +1843,6 @@ void *worker(void *arg) {
         __tl.dir_code = __G->dir_code;
         __tl.dir_code_len = strlen(__tl.dir_code);
     }
-    /*╭──────────────────────────────────────────────────────────────╮
-      │ OUTPUT_BUFFER                                                │
-      ╰──────────────────────────────────────────────────────────────╯*/
     OutputBuffer output_buffer;
     __tl.output_buffer = &output_buffer;
     __tl.output_buffer->len = 0;
@@ -1937,9 +1868,6 @@ void *worker(void *arg) {
         }
         atomic_thread_fence(memory_order_acquire);
         __tl.queue_idx = q_pos;
-        /*╭──────────────────────────────────────────────────────────────╮
-          │ GET LENGTH OF PARENT PATH                                    │
-          ╰──────────────────────────────────────────────────────────────╯*/
         uint32_t cum_path_len = __G->queue[q_pos].name_len;
         uint32_t parent_idx = __G->queue[q_pos].parent_idx;
         while (parent_idx != NO_PARENT) {
@@ -1950,9 +1878,6 @@ void *worker(void *arg) {
             atomic_fetch_sub_explicit(&__G->active_tasks, 1, memory_order_relaxed);
             continue;
         }
-        /*╭──────────────────────────────────────────────────────────────╮
-          │ RECONSTRUCT RELATIVE PATH FOR DEQUEUED DIRECTORY NODE        │
-          ╰──────────────────────────────────────────────────────────────╯*/
         uint32_t write_cursor = cum_path_len;
         write_cursor -= __G->queue[q_pos].name_len;
         memcpy(&__tl.path[write_cursor],
@@ -1977,9 +1902,6 @@ void *worker(void *arg) {
         // __func__, __tl.thread_id, __tl.path);
         // #endif
         __tl.parent_path_len = cum_path_len;
-        /*╭──────────────────────────────────────────────────────────────╮
-          │ __tl->path_data RELATIVE PATH TO OPEN IN FINDER              │
-          ╰──────────────────────────────────────────────────────────────╯*/
         finder(__G, &__tl);
         release_directory_chain(__G, q_pos);
         if (atomic_fetch_sub_explicit(&__G->active_tasks, 1, memory_order_acq_rel) == 1) {
@@ -2021,9 +1943,6 @@ static inline void release_directory_chain(GlobalContext *__G, uint32_t q_pos) {
         }
     }
 }
-/*╭──────────────────────────────────────────────────────────────╮
-  │ FINDER                                                       │
-  ╰──────────────────────────────────────────────────────────────╯*/
 /**
  * @brief Process a directory node by reading its entries and enqueuing child directories.
  *
@@ -2085,9 +2004,6 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
             __tl->d_name_len = strlen(entry->d_name);
             __tl->effective_type = actual_type;
             __tl->sb_cached = false;
-            /*╭──────────────────────────────────────────────────────────────╮
-              │ FILTER DIRECTORY ENTRIES                                     │
-              ╰──────────────────────────────────────────────────────────────╯*/
             if (unlikely(actual_type == DT_DIR)) {
                 if (unlikely(entry->d_name[0] == '.')) {
                     if (entry->d_name[1] == '\0')
@@ -2098,9 +2014,6 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
                         continue;
                 }
             }
-            /*╭──────────────────────────────────────────────────────────────╮
-              │ GET ADVANCED METADATA                                        │
-              ╰──────────────────────────────────────────────────────────────╯*/
             // Only evaluate the complex logging mask arrays if logging is
             // explicitly active
             if (unlikely(actual_type == DT_LNK && (__G->follow_links ||
@@ -2122,9 +2035,6 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
                     __tl->effective_type = actual_type;
                 }
                 if (S_ISLNK(__tl->sb->st_mode)) {
-                    /*╭──────────────────────────────────────────────────────╮
-                      │ GET LINK METADATA                                    │
-                      ╰──────────────────────────────────────────────────────╯*/
                     rc = fstatat(__tl->dir_fd, entry->d_name, __tl->sb, 0);
                     if (rc != 0) {
                         __tl->emsg[0] = '\0';
@@ -2161,14 +2071,8 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
                     __tl->effective_type = DT_REG;
                 }
             }
-            /*╭──────────────────────────────────────────────────────────────╮
-              │ DIRECTORY PROCESSING                                         │
-              ╰──────────────────────────────────────────────────────────────╯*/
             if (unlikely(__tl->effective_type == DT_DIR)) {
                 __tl->depth = __G->queue[__tl->queue_idx].depth + 1;
-                /*╭──────────────────────────────────────────────────────────╮
-                  │ HIGH-PERFORMANCE CYCLE DETECTION (IF LINKS FOLLOWED)     │
-                  ╰──────────────────────────────────────────────────────────╯*/
                 bool cycle_found = false;
                 if (unlikely((actual_type == DT_LNK &&
                               __G->follow_links) ||
@@ -2216,9 +2120,6 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
                     if (cycle_found)
                         __tl->effective_type = DT_REG;
                 }
-                /*╭──────────────────────────────────────────────────────────────╮
-                  │ STAGE BUFFERING                                              │
-                  ╰──────────────────────────────────────────────────────────────╯*/
                 if (likely((__G->max_depth == 0 || __tl->depth < __G->max_depth) &&
                            !cycle_found)) {
                     if (unlikely(__tl->stage_idx >= STAGE_NODES - 1))
@@ -2239,9 +2140,6 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
                     __tl->stage_idx++;
                 }
             }
-            /*╭──────────────────────────────────────────────────────────────╮
-              │ PRINT                                                        │
-              ╰──────────────────────────────────────────────────────────────╯*/
             if (unlikely(entry->d_name[0] == '.')) {
                 if (!__G->include_hidden && !__G->hidden_only)
                     continue;
@@ -2262,9 +2160,6 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
         flush_stage_buffer(__G, __tl);
     return NULL;
 }
-/*╭──────────────────────────────────────────────────────────────╮
-  │ FLUSH_STAGE_BUFFER                                           │
-  ╰──────────────────────────────────────────────────────────────╯*/
 /**
  * @brief Flush the stage buffer by enqueuing staged directory nodes into the global queue.
  *
@@ -2289,9 +2184,6 @@ void flush_stage_buffer(GlobalContext *__G, ThreadLocal *__tl) {
     }
     __tl->stage_idx = 0;
 }
-/*╭──────────────────────────────────────────────────────────────╮
-  │ BUILD_PATH                                                   │
-  ╰──────────────────────────────────────────────────────────────╯*/
 /**
  * @brief Build the full path for a file or directory entry.
  *
@@ -2312,9 +2204,6 @@ void build_path(ThreadLocal *__tl, char *file_name) {
     __tl->path_len += __tl->d_name_len;
     __tl->path[__tl->path_len] = '\0';
 }
-/*╭──────────────────────────────────────────────────────────────╮
-  │ PRINT_FILE                                                   │
-  ╰──────────────────────────────────────────────────────────────╯*/
 /**
  * @brief Print the file or directory entry based on the filtering criteria.
  *
@@ -2414,9 +2303,6 @@ int print_file(GlobalContext *__G, ThreadLocal *__tl) {
     }
     return true;
 }
-/*╭──────────────────────────────────────────────────────────────╮
-  │ LOGGING                                                      │
-  ╰──────────────────────────────────────────────────────────────╯*/
 /**
  * @brief Generate an ISO 8601 timestamp and store it in the log context.
  *
@@ -2834,9 +2720,6 @@ void log_write_file(const ll_e level, GlobalContext *__G, LogCtx *log_ctx, const
     }
 }
 
-/*╭──────────────────────────────────────────────────────────────╮
-  │ PARSE_LOCAL_DATETIME                                         │
-  ╰──────────────────────────────────────────────────────────────╯*/
 
 time_t parse_local_date_time(const char *s) {
     struct tm tmv;
@@ -2959,9 +2842,6 @@ char *rep_substring(const char *org_s, const char *tgt_s, const char *rep_s) {
     strnz__cpy(tmp, ip, MAXLEN - 1);
     return out_s;
 }
-/*╭──────────────────────────────────────────────────────────────╮
-  │ SAFE STRING HANDLING                                         │
-  ╰──────────────────────────────────────────────────────────────╯*/
 /**
  * @brief A safe wrapper around vsnprintf that handles edge cases and truncation.
  *
@@ -3153,9 +3033,6 @@ size_t strnz__cat(char *d, const char *s, size_t max_len) {
     *d = '\0';
     return len;
 }
-/*╭──────────────────────────────────────────────────────────────╮
-  │ CLASSIFICATION                                               │
-  ╰──────────────────────────────────────────────────────────────╯*/
 /**
  * @brief Check if a given path is a directory.
  *
@@ -3191,9 +3068,6 @@ bool is_valid_regex(const char *pattern) {
         return true;
     return false;
 }
-/*╭──────────────────────────────────────────────────────────────╮
-  │ PARSE_DIR_COLORS                                             │
-  ╰──────────────────────────────────────────────────────────────╯*/
 /**
  * @brief Parse the LS_COLORS environment variable and populate the DirColors structure.
  *
@@ -3286,9 +3160,6 @@ static void parse_ls_colors(DirColors *dc) {
         ext_map_insert(&dc->ext_map, ext, ext_len, code);
     }
 }
-/*╭──────────────────────────────────────────────────────────────╮
-  │ LOOKUP_ENTRY_COLOR                                           │
-  ╰──────────────────────────────────────────────────────────────╯*/
 /**
  * @brief Lookup the color code for a file based on its type and stat information.
  *
@@ -3342,9 +3213,6 @@ static const char *lookup_entry_color(const DirColors *dc, ThreadLocal *__tl, un
 
     return color_from_stat(__tl, dc, true);
 }
-/*╭──────────────────────────────────────────────────────────────╮
-  │ COLOR_FROM_STAT                                              │
-  ╰──────────────────────────────────────────────────────────────╯*/
 /**
  * @brief Determine the color code for a file based on its stat information.
  *
@@ -3469,9 +3337,6 @@ static inline const char *lookup_ext_color(ThreadLocal *__tl, const DirColors *d
     }
     return dc->fi;
 }
-/*╭──────────────────────────────────────────────────────────────╮
-  │ FNV1A_HASH                                                   │
-  ╰──────────────────────────────────────────────────────────────╯*/
 /**
  * @brief Compute the FNV-1a hash of a string.
  *
@@ -3492,9 +3357,6 @@ static inline uint32_t fnv1a_hash(const char *s, size_t len) {
     }
     return h;
 }
-/*╭──────────────────────────────────────────────────────────────╮
-  │ EXT_MAP_INSERT                                               │
-  ╰──────────────────────────────────────────────────────────────╯*/
 /**
  * @brief Insert a file extension and its corresponding color code into the extension map.
  *
@@ -3533,9 +3395,6 @@ static void ext_map_insert(ExtColorMap *map, const char *ext, size_t ext_len, co
             return;
     }
 }
-/*╭──────────────────────────────────────────────────────────────╮
-  │ EXT_MAP_FIND                                                 │
-  ╰──────────────────────────────────────────────────────────────╯*/
 /**
  * @brief Find the color code associated with a file extension in the extension map.
  *
@@ -3571,9 +3430,6 @@ static inline const char *ext_map_find(const ExtColorMap *map, char *ext, size_t
     }
     return nullptr;
 }
-/*╭──────────────────────────────────────────────────────────────╮
-  │ IS_SIMMPLE_EXT_RULE                                          │
-  ╰──────────────────────────────────────────────────────────────╯*/
 /**
  * @brief Check if a key represents a simple extension rule and extract the extension.
  *

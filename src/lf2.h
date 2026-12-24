@@ -87,9 +87,6 @@ extern "C" {
 #define textdomain(Domain)
 #define bindtextdomain(Package, Directory)
 #endif
-/*╭──────────────────────────────────────────────────────────────╮
-  │ MACROS                                                       │
-  ╰──────────────────────────────────────────────────────────────╯*/
 #define likely(x) __builtin_expect(!!(x), 1)
 #define unlikely(x) __builtin_expect(!!(x), 0)
 #define UNUSED(x) (void)(x)
@@ -146,9 +143,6 @@ extern "C" {
 #define RESET(str) "\033[0m" str "\033[0m"
 #define CLEAR_SCREEN "\033[2J\033[H"
 
-/*╭──────────────────────────────────────────────────────────────╮
-  │ LOGGING                                                      │
-  ╰──────────────────────────────────────────────────────────────╯*/
 #define ANSI_RESET "\033[0m"
 #define AS_STRINGS(NAME) #NAME,
 #define AS_ENUM(NAME) NAME,
@@ -273,9 +267,6 @@ enum {
     if (c >= 'A' && c <= 'Z') \
     c += ' '
 
-/*╭──────────────────────────────────────────────────────────────╮
-  │ DIRECTORY DATA                                               │
-  ╰──────────────────────────────────────────────────────────────╯*/
 struct linux_dirent64 {
     unsigned long long d_ino; /* 64-bit inode number */
     long long d_off;          /* 64-bit offset to next structure */
@@ -369,9 +360,6 @@ enum symlink_mode {
         }                                                    \
     }
 
-/*╭──────────────────────────────────────────────────────────────╮
-  │ QUEUE STRUCTURES                                             │
-  ╰──────────────────────────────────────────────────────────────╯*/
 #define NO_PARENT UINT32_MAX
 /**
  * @brief QueueNode structure for representing a directory node in the queue.
@@ -433,9 +421,6 @@ typedef struct {
     uint32_t node_idx;
 } RingSlot;
 
-/*╭──────────────────────────────────────────────────────────────╮
-  │ OUTPUT BUFFER                                                │
-  ╰──────────────────────────────────────────────────────────────╯*/
 /**
  * @brief OutputBuffer structure for managing output data.
  *
@@ -447,9 +432,6 @@ typedef struct {
     size_t len;
     char data[OUTPUT_BUF_SIZE];
 } OutputBuffer;
-/*╭──────────────────────────────────────────────────────────────╮
-  │ DIRCOLORS                                                    │
-  ╰──────────────────────────────────────────────────────────────╯*/
 
 #define EXT_MAP_CAP 512 // Power of 2; ~120 standard LS_COLORS entries give <25% load factor
 
@@ -487,9 +469,6 @@ typedef struct {
     ExtColorMap ext_map;
 } DirColors;
 
-/*╭──────────────────────────────────────────────────────────────╮
-  │ THREAD LOCAL                                                 │
-  ╰──────────────────────────────────────────────────────────────╯*/
 /**
  * @brief ThreadLocal structure for managing thread-local data.
  *
@@ -550,9 +529,6 @@ typedef struct {
     LogCtx log_ctx;
     char emsg[MAXLEN];
 } ThreadLocal;
-/*╭──────────────────────────────────────────────────────────────╮
-  │ GLOBAL CONTEXT                                               │
-  ╰──────────────────────────────────────────────────────────────╯*/
 /**
  * @brief GlobalContext structure for managing global state.
  *
@@ -662,9 +638,6 @@ typedef struct {
                 name);                                                            \
     }
 
-/*╭──────────────────────────────────────────────────────────────╮
-  │ MEMORY USAGE STATISTICS                                      │
-  ╰──────────────────────────────────────────────────────────────╯*/
 typedef struct {
     uintptr_t stack_max;
     uintptr_t stack_base;
@@ -674,9 +647,6 @@ typedef struct {
     long stack_used;
 } MemMetrics;
 
-/*╭──────────────────────────────────────────────────────────────╮
-  │ MISCELANEOUS                                                 │
-  ╰──────────────────────────────────────────────────────────────╯*/
 typedef enum {
     TS_SUCCESS = 0,
     TS_ERROR = 1,
@@ -684,9 +654,6 @@ typedef enum {
     TS_MATCH_PLUS_ERROR = 3,
 } TerminationStatus;
 
-/*╭──────────────────────────────────────────────────────────────╮
-  │ FUNCTION PROTOTYPES                                          │
-  ╰──────────────────────────────────────────────────────────────╯*/
 unsigned long a_to_ul(const char *);
 int a_toi(char *, bool *);
 bool is_symlink_to_dir(const char *);
@@ -745,9 +712,6 @@ bool is_valid_regex(const char *pattern);
 void build_path(ThreadLocal *__tl, char *file_name);
 void flush_stage_buffer(GlobalContext *__G, ThreadLocal *__tl);
 
-/*╭──────────────────────────────────────────────────────────────╮
-  │ DIRCOLORS                                                    │
-  ╰──────────────────────────────────────────────────────────────╯*/
 
 static const char *lookup_entry_color(const DirColors *dc, ThreadLocal *__tl, unsigned char d_type);
 static const char *color_from_stat(ThreadLocal *__tl, const DirColors *dc, bool check_broken_link);
@@ -758,9 +722,6 @@ static void ext_map_insert(ExtColorMap *map, const char *ext, size_t ext_len, co
 static inline const char *ext_map_find(const ExtColorMap *map, char *ext, size_t ext_len);
 static inline bool is_simple_ext_rule(const char *key, const char **out_ext, size_t *out_len);
 
-/*╭──────────────────────────────────────────────────────────────╮
-  │ LOGGING                                                      │
-  ╰──────────────────────────────────────────────────────────────╯*/
 void log_open(GlobalContext *__G, LogCtx *log_ctx, size_t thread_id);
 void log_close(LogCtx *log_ctx);
 ATTR_FORMAT(printf, 7, 8)
