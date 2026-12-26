@@ -79,6 +79,14 @@ sudo cmake --install build
     which lf
 ```
 
+Alternatively, you can run the following command, replacing "/usr/local" with
+the prefix you used in step 1.
+
+```bash
+    chkinst /usr/local
+```
+
+
 ---
 
 - To install lf in a custom path (the PREFIX variable from your Makefile), swap step 1 with:
@@ -458,7 +466,7 @@ The restriction of ~10 million files has been removed.
 ```
 lf - A lightning fast, lock-free, multi-threaded file finder for linux
 Copyright © Bill Waller 2025, 2026
-MIT_LICENSE
+MIT License
 billxwaller@gmail.com
 7t5v3xbwlf
 ```

@@ -25,7 +25,7 @@ Usage: lf [-ciLSR?V] [-C[ANT]] [-F[ANT]] [-T threads] [-a time] [-b time]
             name] [--xdev=bool] [--re=regex] [--ere=regex] [--sort]
             [--sort_reverse] [--file_log=IE4YNDATSLZX]
             [--disp_log=CIE4YNDAOTSLZX] [--help] [--usage] [--version]
-            [[31mDIRECTORY[0m] [[31mREGULAR EXPRESSION[0m]
+            [DIRECTORY]
 
 # DESCRIPTION
 
@@ -260,6 +260,14 @@ the following command:
     specified directory. By default, lf includes files on all file systems.
 
 # REGULAR EXPRESSIONS
+
+Both of the regular expression options, -r and -e may be specified multiple
+times on the command line. lf will include files that match any of the regular
+expressions specified with the -r option and exclude files that match any of the
+regular expressions specified with the -e option.
+
+While multiple regular expressions may be specified as compound expressions, it
+may be more intuitive to specify multiple regular expressions with multiple -r or -e options. Either method is valid, and will produce the same results.
 
 -r, --re=Regular expression to search for
 
@@ -663,6 +671,13 @@ needed.
 List all files in the current directory and its subdirectories that have a .txt extension:
 
     lf -r '.*\.txt$'
+
+List all files in the current directory and its subdirectories that have a .txt
+or a .md extension.
+
+    lf -r '.*\.(txt|md)$'
+
+    lf -r '\.txt$' -r '\.md$'
 
 List all C source files in the /usr/src directory that were modified after January 1, 2025:
 

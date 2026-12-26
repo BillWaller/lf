@@ -11,9 +11,11 @@ green='[0;32m'
 reset='[0m'
 from="command line"
 PREFIX=/usr/local
-if [ "$#" == "2" ] && [ "$1" == "Makefile" ]; then
-    from="$1"
-    shift
+if [ "$#" == "2" ]; then
+    if [ "$1" == "CMAKE" ] || [ "$1" == "Makefile" ]; then
+        from="$1"
+        shift
+    fi
 fi
 if [ "$#" == "1" ]; then
     if [ -d "$1" ]; then
@@ -54,8 +56,7 @@ timer"); do
         found_path=$(whence $file)
         if [ "$install_path" != "$found_path" ]; then
             perror "$red$found_path not first in PATH$reset"
-            REPLY=$(enterchr "May I delete $found_path? (y/n)->")
-            echo
+            read -p "May I delete $found_path? (y/n)->" REPLY
             if [ "$REPLY" == "y" ] || [ "$REPLY" = "Y" ]; then
                 if [ ! -w $found_path ]; then
                     perror "$red""insufficient permissions to delete""$found_path$reset"
@@ -75,7 +76,6 @@ timer"); do
     done
 done
 hash -r
-file="lf.1.gz"
 if [ "$MANPATH" = "" ]; then
     MANPATH=$(manpath) >/dev/null 2>&1
 fi
@@ -83,14 +83,25 @@ if [ "$MANPATH" = "" ]; then
     echo "manpath not found"
     exit 1
 fi
-install_path=$PREFIX/man/man1/$file
-while [ "$install_path" != "$found_path" ]; do
-    install_path=$PREFIX/man/man1/$file
-    found_path=$(./lfmp $MANPATH $file 2>/dev/null | sed -n '1p')
+found_path=""
+file="lf.1.gz"
+if [ -x ./lfmp ]; then
+    LFMP=./lfmp
+else
+    if [ -x "../lfmp" ]; then
+        LFMP=../lfmp
+    else
+        echo "../lfmp not found"
+        echo "../lfmp required to check man page installation"
+        exit 1
+    fi
+fi
+while [ "1" ]; do
+    found_path=$($LFMP $MANPATH $file 2>/dev/null | sed -n '1p')
+    install_path=$PREFIX/share/man/man1/$file
     if [ "$install_path" != "$found_path" ]; then
         perror "$red$found_path not first in PATH$reset"
-        REPLY=$(enterchr "May I delete $found_path? (y/n)->")
-        echo
+        read -p "May I delete $found_path? (y/n)->" REPLY
         if [ "$REPLY" == "y" ] || [ "$REPLY" = "Y" ]; then
             if [ ! -w $found_path ]; then
                 perror "$red""insufficient permissions to delete""$found_path$reset"
@@ -106,5 +117,6 @@ while [ "$install_path" != "$found_path" ]; do
         fi
     else
         echo $green$found_path ok$reset
+        break
     fi
 done

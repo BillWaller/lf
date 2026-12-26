@@ -56,13 +56,10 @@ struct tm tm_info;
 const char *argp_program_version = LF_VERSION;
 const char *argp_program_bug_address = "billxwaller@gmail.com";
 const char doc[] =
-    CYAN("lf list files\nIf specified, DIRECTORY is the top-level directory to "
-         "search. REGULAR_EXPRESSION is a properly formatted regular expression "
-         "for which matching files will be listed.");
+    GREEN("If specified, DIRECTORY is the top-level directory to search. If not specified, the current directory is used. As of version 0.4.0, regular expressions must be specified as options.");
 bool is_hidden(const char *);
 bool is_dirsys(const char *);
-static char args_doc[] = "[\033[31mDIRECTORY\033[0m] [\033[31mREGULAR EXPRESSION\033[0m]";
-
+static char args_doc[] = RED("[\033[31mDIRECTORY\033[0m]");
 TerminationStatus termination_status;
 const char *log_s[] = {LOG_LEVEL_LIST(AS_STRINGS)};
 int stdin_fd, stdout_fd, stderr_fd, tty_fd, pipe_in, pipe_out;
@@ -319,7 +316,7 @@ static error_t parse_opt(int key, char *arg, struct argp_state *state) {
             __G->max_depth = a_toi(arg, &a_toi_error);
         break;
     case 'e':
-        __G->ere = strdup(arg);
+        __G->ere[__G->ere_idx++] = strdup(arg);
         __G->flags |= LF_EXC_REGEX;
         break;
     case 'F':
@@ -506,7 +503,7 @@ static error_t parse_opt(int key, char *arg, struct argp_state *state) {
         __G->sort_reverse = true;
         break;
     case 'r':
-        __G->re = strdup(arg);
+        __G->re[__G->re_idx++] = strdup(arg);
         __G->flags |= LF_REGEX;
         break;
     case 'S':
@@ -631,7 +628,6 @@ static error_t parse_opt(int key, char *arg, struct argp_state *state) {
 static struct argp argp = {options, parse_opt, args_doc, doc,
                            nullptr, nullptr, nullptr};
 
-
 int main(int argc, char **argv) {
     setlocale(LC_NUMERIC, "");
     int stack_base;
@@ -668,8 +664,10 @@ int main(int argc, char **argv) {
     __G->count_silently = false;
     __G->sbuffer = "1G";
     __G->xdev = false;
-    __G->re = NULL;
-    __G->ere = NULL;
+    __G->re_idx = 0;
+    __G->re[0] = NULL;
+    __G->ere_idx = 0;
+    __G->ere[0] = NULL;
     __G->when_colors = 'T'; // Terminal detection
     __G->f_colors = false;
     __G->only_errors = false;
@@ -690,40 +688,19 @@ int main(int argc, char **argv) {
     argp_parse(&argp, argc, argv, 0, 0, __G);
 
     if (lfargc > 0) {
-        strnz__cpy(tmp_str, lfargs[0], MAXLEN - 1);
-        expand_tilde(tmp_str, MAXLEN - 1);
-        if (is_directory(tmp_str) || is_symlink_to_dir(tmp_str)) {
-            strnz__cpy(__G->base_path, tmp_str, MAXLEN - 1);
-        } else if (is_valid_regex(lfargs[0])) {
-            __G->re = strdup(lfargs[0]);
-            __G->flags |= LF_REGEX;
-        } else {
-            fprintf(stderr,
-                    _("lf: arg1: '%s' is neither a directory nor a valid regex.\n"),
-                    lfargs[0]);
-            exit(EXIT_FAILURE);
-        }
-    }
-    if (lfargc > 1) {
         if (__G->base_path[0] == '\0') {
-            strnz__cpy(tmp_str, lfargs[1], MAXLEN - 1);
+            strnz__cpy(tmp_str, lfargs[0], MAXLEN - 1);
             expand_tilde(tmp_str, MAXLEN - 1);
             if (is_directory(tmp_str) || is_symlink_to_dir(tmp_str))
                 strnz__cpy(__G->base_path, tmp_str, MAXLEN - 1);
-        }
-        if ((!(__G->flags & LF_REGEX)) && is_valid_regex(lfargs[1])) {
-            __G->re = strdup(lfargs[1]);
-            __G->flags |= LF_REGEX;
         } else {
             fprintf(stderr,
-                    _("lf: '%s' is neither a directory nor a valid regular "
-                      "expression.\n"),
-                    lfargs[1]);
+                    _("lf: '%s' is not a directory\n"), lfargs[0]);
             exit(EXIT_FAILURE);
         }
-    }
-    if (__G->base_path[0] == '\0')
+    } else
         strnz__cpy(__G->base_path, ".", MAXLEN - 1);
+
     int nprocs = get_nprocs();
     // Normalize __G->nthreads
     if (__G->nthreads >= nprocs)
@@ -800,10 +777,10 @@ int main(int argc, char **argv) {
         termination_status |= TS_ERROR;
     }
     free(__G->user_name);
-    if (__G->re != NULL)
-        free(__G->re);
-    if (__G->ere != NULL)
-        free(__G->ere);
+    for (int re_idx = 0; re_idx < __G->re_idx; re_idx++)
+        free(__G->re[re_idx]);
+    for (int ere_idx = 0; ere_idx < __G->ere_idx; ere_idx++)
+        free(__G->ere[ere_idx]);
     free(__G->threads);
     exit(termination_status);
 }
@@ -997,10 +974,13 @@ void debug_out(GlobalContext *__G, int argc, char **argv) {
             fprintf(stderr, _("    %08b SETGID\n"), LF_ISGID);
     }
     fprintf(stderr, "\n");
-    if (__G->flags & LF_REGEX)
-        fprintf(stderr, _("Include regex: %s\n"), __G->re);
+    if (__G->flags & LF_REGEX) {
+        for (int re_idx = 0; re_idx < __G->re_idx; re_idx++)
+            fprintf(stderr, "Include regex[%d]: %s\n", re_idx, __G->re[re_idx]);
+    }
     if (__G->flags & LF_EXC_REGEX)
-        fprintf(stderr, _("Exclude regex: %s\n"), __G->ere);
+        for (int ere_idx = 0; ere_idx < __G->ere_idx; ere_idx++)
+            fprintf(stderr, "Exclude regex[%d]: %s\n", ere_idx, __G->ere[ere_idx]);
     if (__G->after) {
         char buf[32];
         format_local_timestamp(__G->after, buf, sizeof(buf));
@@ -1075,27 +1055,29 @@ bool run_lf(GlobalContext *__G, int argc, char **argv) {
     if (__G->ignore_case)
         __G->reg_flags |= REG_ICASE;
     if (__G->flags & LF_REGEX) {
-        reti = regcomp(&__G->compiled_re, __G->re, __G->reg_flags);
-        if (reti) {
-            ssnprintf(__G->log_record, MAX_LOG_REC_LEN - 1,
-                      _("__G->re: '%s' Invalid pattern\n"), __G->re);
-            fprintf(stderr, "%s", __G->log_record);
-            if (__G->f_logging)
-                lf_log(ERROR, "%s", __G->log_record);
-            regfree(&__G->compiled_re);
-            return false;
+        for (int re_idx = 0; re_idx < __G->re_idx; re_idx++) {
+            reti = regcomp(&__G->compiled_re[re_idx], __G->re[re_idx], __G->reg_flags);
+            if (reti) {
+                ssnprintf(__G->log_record, MAX_LOG_REC_LEN - 1,
+                          _("__G->re: '%s' Invalid pattern\n"), __G->re[re_idx]);
+                if (__G->f_logging)
+                    lf_log(ERROR, "%s", __G->log_record);
+                regfree(&__G->compiled_re[re_idx]);
+                return false;
+            }
         }
     }
     if (__G->flags & LF_EXC_REGEX) {
-        reti = regcomp(&__G->compiled_ere, __G->ere, __G->reg_flags);
-        if (reti) {
-            ssnprintf(__G->log_record, MAX_LOG_REC_LEN - 1,
-                      _("__G->ere: '%s' Invalid pattern\n"), __G->ere);
-            fprintf(stderr, "%s", __G->log_record);
-            if (__G->f_logging)
-                lf_log(ERROR, "%s", __G->log_record);
-            regfree(&__G->compiled_ere);
-            return false;
+        for (int ere_idx = 0; ere_idx < __G->ere_idx; ere_idx++) {
+            reti = regcomp(&__G->compiled_ere[ere_idx], __G->ere[ere_idx], __G->reg_flags);
+            if (reti) {
+                ssnprintf(__G->log_record, MAX_LOG_REC_LEN - 1,
+                          _("__G->ere: '%s' Invalid pattern\n"), __G->ere[ere_idx]);
+                if (__G->f_logging)
+                    lf_log(ERROR, "%s", __G->log_record);
+                regfree(&__G->compiled_ere[ere_idx]);
+                return false;
+            }
         }
     }
     if (__G->disp_level_mask & ll_t[CONFIG].bits) {
@@ -1168,10 +1150,14 @@ endlf:
     // rc = pthread_mutex_destroy(&__G->output_mutex);
     // if (rc != 0)
     //     perror(_("Mutex destroy failed"));
-    if (__G->flags & LF_REGEX)
-        regfree(&__G->compiled_re);
-    if (__G->flags & LF_EXC_REGEX)
-        regfree(&__G->compiled_ere);
+    if (__G->flags & LF_REGEX) {
+        for (int re_idx = 0; re_idx < __G->re_idx; re_idx++)
+            regfree(&__G->compiled_re[re_idx]);
+    }
+    if (__G->flags & LF_EXC_REGEX) {
+        for (int ere_idx = 0; ere_idx < __G->ere_idx; ere_idx++)
+            regfree(&__G->compiled_ere[ere_idx]);
+    }
     global_arena_destroy(__G);
     return true;
 }
@@ -2216,23 +2202,34 @@ void build_path(ThreadLocal *__tl, char *file_name) {
  * @return true if the entry was printed (added to output), false otherwise.
  */
 int print_file(GlobalContext *__G, ThreadLocal *__tl) {
+    TerminationStatus regex_status = TS_SUCCESS;
     while (1) {
         if (unlikely(__G->suppress_types & lf_type_mask[__tl->effective_type]))
             break;
         // Exclude non-matching files
         if (unlikely(__G->flags & LF_REGEX)) {
-            int reti = regexec(&__G->compiled_re, __tl->path, 0, NULL, 0);
-            if (reti == REG_NOMATCH)
+            regex_status &= ~TS_MATCH;
+            for (int re_idx = 0; re_idx < __G->re_idx; re_idx++) {
+                if (regexec(&__G->compiled_re[re_idx], __tl->path, 0, NULL, 0) == REG_NOMATCH)
+                    continue;
+                regex_status |= TS_MATCH;
                 break;
-            termination_status |= TS_MATCH;
+            }
+            if (!(regex_status & TS_MATCH))
+                break;
         }
         // Exclude matching files
         if (unlikely(__G->flags & LF_EXC_REGEX)) {
-            int reti = regexec(&__G->compiled_ere, __tl->path, 0, NULL, 0);
-            if (reti == 0) {
-                termination_status |= TS_MATCH;
-                break;
+            regex_status &= ~TS_MATCH;
+            for (int ere_idx = 0; ere_idx < __G->ere_idx; ere_idx++) {
+                if (regexec(&__G->compiled_ere[ere_idx], __tl->path, 0, NULL, 0) == 0) {
+                    regex_status |= TS_MATCH;
+                    break;
+                }
+                continue;
             }
+            if (regex_status & TS_MATCH)
+                break;
         }
         //  Exclude files not owned by specified user
         if (unlikely(__G->flags & LF_USER)) {
@@ -2719,7 +2716,6 @@ void log_write_file(const ll_e level, GlobalContext *__G, LogCtx *log_ctx, const
             perror("Failed to write atomic log record");
     }
 }
-
 
 time_t parse_local_date_time(const char *s) {
     struct tm tmv;

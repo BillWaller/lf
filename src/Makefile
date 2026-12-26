@@ -46,7 +46,7 @@ VERSION:=$(MAJOR).$(MINOR).$(PATCH)
 SYSDATE:=$(shell date -u +"%Y-%m-%dT%H:%M:%SZ")
 LIB_DIR:=/usr/lib64
 INSTALL_BIN_DIR:=$(PREFIX)/bin
-INSTALL_MAN_DIR:=$(PREFIX)/man/man1
+INSTALL_MAN_DIR:=$(PREFIX)/share/man/man1
 CX:=-std=gnu2y
 CC:=gcc $(CX)
 BINEXES:=lf timer $(EXP0) $(EXP1) $(EXP2) $(EXP3)

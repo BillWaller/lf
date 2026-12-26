@@ -11,9 +11,9 @@ extern "C" {
 #endif
 
 #define LF_VERSION_MAJOR 0
-#define LF_VERSION_MINOR 3
-#define LF_VERSION_PATCH 3
-#define LF_VERSION "v0.3.3"
+#define LF_VERSION_MINOR 4
+#define LF_VERSION_PATCH 0
+#define LF_VERSION "v0.4.0"
 
 #include <argp.h>
 #include <fnmatch.h>
@@ -56,6 +56,8 @@ extern "C" {
 #define MAX_LOG_SIZE (1 << 17)
 #define QUEUE_MASK (QUEUE_NODES - 1)
 #define OUTPUT_BUF_SIZE (1 << 17)
+#define MAX_RE 64
+#define MAX_ERE 64
 // #define DEBUG_CHILD_STAGING
 
 #if defined(__has_c_attribute)
@@ -591,11 +593,13 @@ typedef struct {
     DirColors dc;
     const char *dir_code;
     size_t dir_code_len;
-    char *re;
-    char *ere;
+    char *re[MAX_RE];
+    int re_idx;
+    char *ere[MAX_ERE];
+    int ere_idx;
     char *sbuffer;
-    regex_t compiled_re;
-    regex_t compiled_ere;
+    regex_t compiled_re[MAX_RE];
+    regex_t compiled_ere[MAX_ERE];
     unsigned char include_perms;
     unsigned char include_types;
     unsigned char include_xtypes;
@@ -713,7 +717,6 @@ bool is_directory(const char *path);
 bool is_valid_regex(const char *pattern);
 void build_path(ThreadLocal *__tl, char *file_name);
 void flush_stage_buffer(GlobalContext *__G, ThreadLocal *__tl);
-
 
 static const char *lookup_entry_color(const DirColors *dc, ThreadLocal *__tl, unsigned char d_type);
 static const char *color_from_stat(ThreadLocal *__tl, const DirColors *dc, bool check_broken_link);

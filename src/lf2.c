@@ -1,5 +1,4 @@
-/*  lf.c
-    lf main source file
+/*  lf2.c
     lf - A lightning fast, lock-free, multi-threaded file finder for linux
     Copyright © Bill Waller 2025, 2026
     MIT License
@@ -238,6 +237,7 @@ static struct argp_option options[] = {
     {"", 0, 0, OPTION_DOC | OPTION_NO_USAGE, ORANGE("OUTPUT"), 61},
     {"sort", 'S', 0, 0, GREEN("Sort in Ascending order"), 62},
     {"sort_reverse", 'R', 0, 0, GREEN("Sort in Reverse order"), 63},
+    {"null", 'n', 0, 0, GREEN("null line termination (for xargs --null)"), 64},
 
     // 8-Logging
     {_(""), 0, 0, OPTION_DOC | OPTION_NO_USAGE, _(""), 80},
@@ -475,6 +475,9 @@ static error_t parse_opt(int key, char *arg, struct argp_state *state) {
     case 'L':
         __G->follow_links = true; // follow symbolic links
         break;
+    case 'n':
+        __G->line_terminator = '\0';
+        break;
     case 'p':
         perms_p = arg;
         while (perms_p[i]) {
@@ -628,7 +631,6 @@ static error_t parse_opt(int key, char *arg, struct argp_state *state) {
 static struct argp argp = {options, parse_opt, args_doc, doc,
                            nullptr, nullptr, nullptr};
 
-
 int main(int argc, char **argv) {
     setlocale(LC_NUMERIC, "");
     int stack_base;
@@ -674,6 +676,7 @@ int main(int argc, char **argv) {
     __G->f_report_nthreads = false;
     __G->when_fast_output = 'A'; // Type detection
     __G->fast_output = true;
+    __G->line_terminator = '\n';
     // setvbuf(stdout, NULL, _IOLBF, 0);
     fcntl(STDOUT_FILENO, F_SETPIPE_SZ, 1048576); // 1 MB (up to /proc/sys/fs/pipe-max-size)
 
@@ -934,6 +937,8 @@ void debug_out(GlobalContext *__G, int argc, char **argv) {
     fprintf(stderr, _("  O-only errors  %s\n"),
             __G->disp_level_mask & ll_t[ONLY_ERRORS].bits ? _("true")
                                                           : _("|    false"));
+    fprintf(stderr, _("  f_colors       %s\n"),
+            __G->f_colors ? _("true") : _("|    false"));
     fprintf(stderr, "\n");
     fprintf(stderr, _("Search directory: %s\n\n"), __G->base_path);
     fprintf(
@@ -1031,7 +1036,7 @@ void debug_out(GlobalContext *__G, int argc, char **argv) {
         fprintf(stderr, _("Sort output in ascending order.\n"));
     if (__G->sort_reverse)
         fprintf(stderr, _("Sort output in reverse order.\n"));
-    fprintf(stderr, "QueueNode size: %zu bytes\n", sizeof(QueueNode));
+    fprintf(stderr, "QueueNodes: %d, size: %zu, arena: %zu Kb\n", QUEUE_NODES, sizeof(QueueNode), sizeof(QueueNode) * QUEUE_NODES / 1024);
     return;
 }
 /**
@@ -1330,7 +1335,7 @@ static inline void write_all_stdout(GlobalContext *__G, const char *buf, size_t 
  * @param buf Pointer to the buffer containing data to be written.
  * @param len The length of the buffer in bytes.
  */
-static inline void fast_write_all_stdout(GlobalContext *__G, const char *buf, size_t len) {
+static inline void fast_write_all_stdout(const char *buf, size_t len) {
     if (len == 0)
         return;
     size_t written = 0;
@@ -1366,7 +1371,7 @@ void flush_output_buffer(GlobalContext *__G, ThreadLocal *__tl) {
     char output_buffer[128];
     memcpy(output_buffer, __tl->output_buffer->data, 128);
     if (__G->fast_output)
-        fast_write_all_stdout(__G, __tl->output_buffer->data,
+        fast_write_all_stdout(__tl->output_buffer->data,
                               __tl->output_buffer->len);
     else
         write_all_stdout(__G, __tl->output_buffer->data, __tl->output_buffer->len);
@@ -1475,14 +1480,15 @@ bool append_output_buffer_with_color(GlobalContext *__G, ThreadLocal *__tl,
         dst += name_len;
         if (tail_slash)
             *dst++ = '/';
-        memcpy(dst, "\033[0m\n", 5);
-        dst += 5;
+        memcpy(dst, "\033[0m", 4);
+        dst += 4;
+        *dst++ = __G->line_terminator;
     } else {
         memcpy(dst, name, name_len);
         dst += name_len;
         if (tail_slash)
             *dst++ = '/';
-        *dst++ = '\n';
+        *dst++ = __G->line_terminator;
     }
 
     __tl->output_buffer->len += line_len;
@@ -1512,7 +1518,7 @@ bool append_output_buffer(GlobalContext *__G, ThreadLocal *__tl, const char *pat
     dst += path_len;
     if (append_slash)
         *dst++ = '/';
-    *dst++ = '\n';
+    *dst++ = __G->line_terminator;
     __tl->output_buffer->len += line_len;
     return true;
 }
@@ -1861,7 +1867,6 @@ void *worker(void *arg) {
         }
         atomic_thread_fence(memory_order_acquire);
         __tl.queue_idx = q_pos;
-        __tl.depth = __G->queue[q_pos].depth + 1;
         uint32_t cum_path_len = __G->queue[q_pos].name_len;
         uint32_t parent_idx = __G->queue[q_pos].parent_idx;
         while (parent_idx != NO_PARENT) {
@@ -2066,15 +2071,16 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
                 }
             }
             if (unlikely(__tl->effective_type == DT_DIR)) {
+                __tl->depth = __G->queue[__tl->queue_idx].depth + 1;
                 bool cycle_found = false;
-                if (unlikely(actual_type == DT_LNK &&
-                             (__G->follow_links || __G->cycle_check))) {
+                if (unlikely((actual_type == DT_LNK &&
+                              __G->follow_links) ||
+                             __G->cycle_check)) {
                     char target_path[MAX_PATH_LEN];
-                    bool f_build_path = true;
                     int len = readlinkat(__tl->dir_fd, entry->d_name, target_path,
                                          sizeof(target_path) - 1);
                     if (len < 0) {
-                        target_path[len] = '\0';
+                        target_path[0] = '\0';
                         atomic_fetch_add_explicit(&__G->error_count, 1,
                                                   memory_order_relaxed);
                         if (__G->only_errors && __G->badlink_check) {
@@ -2100,21 +2106,21 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
                     if (cycle_found) {
                         atomic_fetch_add_explicit(&__G->error_count, 1,
                                                   memory_order_relaxed);
-                        f_build_path = false;
                         if (!__G->only_errors) {
                             lf_log(CYCLE, "Target item: dev: %lu, ino: %lu, Name: %s/%s",
                                    effective_dev, effective_ino, __tl->path, entry->d_name);
                         }
                         build_path(__tl, entry->d_name);
-                        __tl->effective_type = DT_REG;
                         print_file(__G, __tl);
                         __tl->path[__tl->parent_path_len] = '\0';
                     }
                     if (!__G->follow_links)
                         continue;
+                    if (cycle_found)
+                        __tl->effective_type = DT_REG;
                 }
-                if (((__G->max_depth == 0) || (__tl->depth < __G->max_depth)) &&
-                    !cycle_found) {
+                if (likely((__G->max_depth == 0 || __tl->depth < __G->max_depth) &&
+                           !cycle_found)) {
                     if (unlikely(__tl->stage_idx >= STAGE_NODES - 1))
                         flush_stage_buffer(__G, __tl);
                     __tl->d_name = entry->d_name;
@@ -2137,10 +2143,10 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
                 if (!__G->include_hidden && !__G->hidden_only)
                     continue;
             } else {
-                if (__G->hidden_only)
+                if (unlikely(__G->hidden_only))
                     continue;
             }
-            if (likely(!__G->only_errors)) {
+            if (unlikely(!__G->only_errors)) {
                 build_path(__tl, entry->d_name);
                 print_file(__G, __tl);
                 __tl->path[__tl->parent_path_len] = '\0';
@@ -2286,6 +2292,7 @@ int print_file(GlobalContext *__G, ThreadLocal *__tl) {
         }
         if (likely(path_len > 0)) {
             if (unlikely(__tl->f_colors)) {
+                // fprintf(stderr, "--->%s<--->%s<---\n", path, __tl->d_name);
                 append_output_buffer_with_color(__G, __tl, path, path_len);
             } else
                 append_output_buffer(__G, __tl, path, path_len,
@@ -2305,7 +2312,7 @@ int print_file(GlobalContext *__G, ThreadLocal *__tl) {
  * @param __G Pointer to the global context containing timestamp style settings.
  * @param log_ctx Pointer to the log context where the timestamp will be stored.
  */
-void iso8601_timestamp(GlobalContext *__G, LogCtx *log_ctx, bool local) {
+void iso8601_timestamp(LogCtx *log_ctx, bool local) {
     char buf[64];
     time_t tm = time(NULL);
     struct tm *tp;
@@ -2634,10 +2641,10 @@ void log_write_disp(const ll_e level, GlobalContext *__G, LogCtx *log_ctx, const
     va_start(args, fmt);
     switch (__G->disp_timestamp_style) {
     case ZULU_TIME:
-        iso8601_timestamp(__G, log_ctx, false);
+        iso8601_timestamp(log_ctx, false);
         break;
     case LOCAL_TIME:
-        iso8601_timestamp(__G, log_ctx, true);
+        iso8601_timestamp(log_ctx, true);
         break;
     case CODER_TIME:
         coders_timestamp(log_ctx);
@@ -2687,10 +2694,10 @@ void log_write_file(const ll_e level, GlobalContext *__G, LogCtx *log_ctx, const
     }
     switch (__G->file_timestamp_style) {
     case ZULU_TIME:
-        iso8601_timestamp(__G, log_ctx, false);
+        iso8601_timestamp(log_ctx, false);
         break;
     case LOCAL_TIME:
-        iso8601_timestamp(__G, log_ctx, true);
+        iso8601_timestamp(log_ctx, true);
         break;
     case CODER_TIME:
         coders_timestamp(log_ctx);
@@ -2712,13 +2719,10 @@ void log_write_file(const ll_e level, GlobalContext *__G, LogCtx *log_ctx, const
     }
 }
 
-
 time_t parse_local_date_time(const char *s) {
     struct tm tmv;
     memset(&tmv, 0, sizeof tmv);
     tmv.tm_isdst = -1;
-    char buf[100] = {'\0'};
-    time_t t = 0;
     if (strptime(s, "%Y-%m-%dT%H:%M:%S", &tmv) == NULL) {
         if (strptime(s, "%H:%M:%S", &tmv) == NULL) {
             if (strptime(s, "%Y-%m-%d", &tmv) == NULL) {
@@ -3101,7 +3105,25 @@ static void parse_ls_colors(DirColors *dc) {
             ext_map_insert(&dc->ext_map, ext, ext_len, code);
         else if (ext[0] == '*' || ext[0] == '.') {
             dc->globs = realloc(dc->globs, (dc->glob_count + 1) * sizeof(ColorRule));
-            dc->globs[dc->glob_count++] = (ColorRule){.pattern = (char *)ext, .code = (char *)code};
+
+            const char *pat = ext;
+            GlobKind kind = GLOB_FNMATCH;
+            size_t pat_len = strlen(ext);
+
+            if (ext[0] == '*' && !strpbrk(ext + 1, "*?[")) {
+                pat = ext + 1;         // strip leading '*', points to "Makefile"
+                pat_len = pat_len - 1; // 8
+                kind = GLOB_SUFFIX;    // matches "Makefile", "GNUmakefile", etc.
+            } else if (!strpbrk(ext, "*?[")) {
+                kind = GLOB_EXACT; // exact match (e.g., ".gitignore" or "Makefile")
+            }
+
+            dc->globs[dc->glob_count++] = (ColorRule){
+                .pattern = (char *)pat,
+                .code = (char *)code,
+                .len = pat_len,
+                .kind = kind,
+            };
         } else if (strcmp(ext, "rs") == 0)
             dc->rs = code;
         else if (strcmp(ext, "fi") == 0)
@@ -3266,7 +3288,6 @@ static inline const char *lookup_ext_color(ThreadLocal *__tl, const DirColors *d
     char *dot = nullptr;
     size_t len = name_len;
     char *n = name;
-    char *t = __tl->tmp_name;
     while (1) {
         if (len > 2)
             dot = (char *)memchr(n + 1, '.', len - 1);
@@ -3287,22 +3308,24 @@ static inline const char *lookup_ext_color(ThreadLocal *__tl, const DirColors *d
             if (__tl->d_name_len >= r->len && memcmp(__tl->d_name + __tl->d_name_len - r->len, r->pattern, r->len) == 0)
                 return r->code;
         } else if (r->kind == GLOB_EXACT) {
-            if (__tl->d_name_len == r->len && memcmp(__tl->d_name, r->pattern, r->len) == 0)
+            if (__tl->d_name_len == r->len &&
+                memcmp(__tl->d_name, r->pattern, r->len) == 0)
                 return r->code;
         } else if (fnmatch(r->pattern, __tl->d_name, 0) == 0) {
             return r->code;
         }
     }
-    if (!__tl->ext_uppercase) {
+    if (!__tl->ext_uppercase) { // if true, we already checked the lowercase version
+        // Convert the filename to lowercase for case-insensitive extension matching
         for (size_t i = 0; i < __tl->d_name_len; i++) {
             if (__tl->d_name[i] >= 'A' && __tl->d_name[i] <= 'Z') {
                 __tl->tmp_name[i] = __tl->d_name[i] + 32;
-                __tl->ext_uppercase = true;
+                __tl->ext_uppercase = true; // found uppercase letter
             } else
                 __tl->tmp_name[i] = __tl->d_name[i];
         }
         __tl->tmp_name[__tl->d_name_len] = '\0';
-        if (!__tl->ext_uppercase)
+        if (!__tl->ext_uppercase) // No need to recurse
             return dc->fi;
         n = __tl->tmp_name;
         len = __tl->d_name_len;

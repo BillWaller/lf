@@ -92,8 +92,19 @@ include(GNUInstallDirs) # Provides standard CMAKE_INSTALL_BINDIR (bin), CMAKE_IN
 install(TARGETS lf DESTINATION ${CMAKE_INSTALL_BINDIR})
 
 if(TARGET man)
-    install(FILES ${CMAKE_CURRENT_BINARY_DIR}/lf.1.gz DESTINATION ${CMAKE_INSTALL_MANDIR}/man1)
+    install(FILES ${CMAKE_CURRENT_BINARY_DIR}/lf.1.gz DESTINATION
+        ${CMAKE_INSTALL_MANDIR}/man1)
 endif()
+# ------------------------------------------------------------------------------
+# chkinst
+# ------------------------------------------------------------------------------
+
+
+install(
+    CODE "
+    execute_process(COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/chkinst CMAKE
+        ${CMAKE_INSTALL_PREFIX})
+")
 
 # ------------------------------------------------------------------------------
 # Custom Analysis Targets (Helgrind & Valgrind)
