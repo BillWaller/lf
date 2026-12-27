@@ -63,47 +63,64 @@ endif()
 add_executable(lf lf.c lf.h)
 target_link_libraries(lf PRIVATE Threads::Threads)
 
+add_executable(timer timer.c)
+
 # ------------------------------------------------------------------------------
 # Man Page Generation (via pandoc and gzip)
 # ------------------------------------------------------------------------------
+include(GNUInstallDirs)
 find_program(PANDOC_EXECUTABLE pandoc)
 find_program(GZIP_EXECUTABLE gzip)
 
-if(PANDOC_EXECUTABLE AND GZIP_EXECUTABLE)
+set(MAN1_PAGES
+    lf
+    timer
+)
+
+set(MAN1_OUTPUTS "")
+
+foreach(page IN LISTS MAN1_PAGES)
+    set(src "${CMAKE_CURRENT_SOURCE_DIR}/../docs/${page}.1.md")
+    set(man_tmp "${CMAKE_CURRENT_BINARY_DIR}/${page}.1")
+    set(man_gz "${CMAKE_CURRENT_BINARY_DIR}/${page}.1.gz")
+
     add_custom_command(
-        OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/lf.1.gz
-        COMMAND ${PANDOC_EXECUTABLE} -f markdown-smart -standalone --to man
-        ${CMAKE_CURRENT_SOURCE_DIR}/../docs/lf.1.md -o
-        ${CMAKE_CURRENT_BINARY_DIR}/lf.1
-        COMMAND ${GZIP_EXECUTABLE} -f ${CMAKE_CURRENT_BINARY_DIR}/lf.1
-        DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/../docs/lf.1.md
-        COMMENT "Generating compressed man page from Markdown"
-    )
-    add_custom_target(man ALL DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/lf.1.gz)
-else()
-    message(WARNING "pandoc or gzip not found. Man page generation will be skipped.")
-endif()
+    OUTPUT "${man_gz}"
+    COMMAND "${PANDOC_EXECUTABLE}" -f markdown-smart --standalone --to man "${src}" -o "${man_tmp}"
+    COMMAND "${GZIP_EXECUTABLE}" -f "${man_tmp}"
+    DEPENDS "${src}"
+    COMMENT "Building man page ${page}.1.gz"
+    VERBATIM
+  )
+
+    list(APPEND MAN1_OUTPUTS "${man_gz}")
+endforeach()
+
+# Attach the generated files to the default 'all' target
+add_custom_target(manpages ALL DEPENDS ${MAN1_OUTPUTS})
+
+# Install to $CMAKE_INSTALL_PREFIX/share/man/man1 (standard on Linux/openSUSE)
+install(FILES ${MAN1_OUTPUTS} DESTINATION "${CMAKE_INSTALL_MANDIR}/man1")
 
 # ------------------------------------------------------------------------------
 # Installation Rules
 # ------------------------------------------------------------------------------
 include(GNUInstallDirs) # Provides standard CMAKE_INSTALL_BINDIR (bin), CMAKE_INSTALL_MANDIR (share/man)
 
-install(TARGETS lf DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(TARGETS lf timer DESTINATION ${CMAKE_INSTALL_BINDIR})
 
-if(TARGET man)
-    install(FILES ${CMAKE_CURRENT_BINARY_DIR}/lf.1.gz DESTINATION
-        ${CMAKE_INSTALL_MANDIR}/man1)
-endif()
+# if(TARGET man)
+#     install(FILES ${CMAKE_CURRENT_BINARY_DIR}/timer.1.gz DESTINATION
+#         ${CMAKE_INSTALL_MANDIR}/man1)
+#     install(FILES ${CMAKE_CURRENT_BINARY_DIR}/lf.1.gz DESTINATION
+#         ${CMAKE_INSTALL_MANDIR}/man1)
+#
+# endif()
 # ------------------------------------------------------------------------------
 # chkinst
 # ------------------------------------------------------------------------------
-
-
-install(
-    CODE "
-    execute_process(COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/chkinst CMAKE
-        ${CMAKE_INSTALL_PREFIX})
+install(CODE "
+    execute_process(COMMAND \"${CMAKE_CURRENT_SOURCE_DIR}/chkinst\" CMAKE \"\${CMAKE_INSTALL_PREFIX}\")
 ")
 
 # ------------------------------------------------------------------------------

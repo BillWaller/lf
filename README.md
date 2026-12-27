@@ -4,7 +4,17 @@
 <!-- mtoc-start -->
 
 * [lf](#lf)
-  * [Building lf](#building-lf)
+  * [Download lf](#download-lf)
+    * [Download the Source Code](#download-the-source-code)
+      * [HTTPS](#https)
+      * [SSH](#ssh)
+      * [GitHub CLI](#github-cli)
+  * [CMake Build System](#cmake-build-system)
+  * [Makefile Build System](#makefile-build-system)
+  * [Resolving PATH Conflicts](#resolving-path-conflicts)
+  * [Install in a Custom Path](#install-in-a-custom-path)
+    * [CMake Build System With Custom Path](#cmake-build-system-with-custom-path)
+    * [Makefile Build System With Custom Path](#makefile-build-system-with-custom-path)
   * [Augmentation](#augmentation)
   * [lf Examples:](#lf-examples)
     * [Short format sorted](#short-format-sorted)
@@ -48,56 +58,89 @@
 
 # lf
 
-## Building lf
-
-Initial build:
-
-Change to the source directory, lf/src, and:
-
-1. Generate the Build system inside the "build" folder.
-
-```bash
-cmake -B build -DCMAKE_BUILD_TYPE=Release
-```
-
-2. Compile the project
-
-```bash
-cmake --build build
-```
-
-3. Install the binaries (Default prefix is /usr/local)
-
-```bash
-sudo cmake --install build
-```
-
-4. If you want to make sure that the lf you just installed is the same one in
-   your PATH, from lf/src, run the following command:
-
-```bash
-    which lf
-```
-
-Alternatively, you can run the following command, replacing "/usr/local" with
-the prefix you used in step 1.
-
-```bash
-    chkinst /usr/local
-```
-
-
 ---
+## Download lf
 
-- To install lf in a custom path (the PREFIX variable from your Makefile), swap step 1 with:
+### Download the Source Code
+
+#### HTTPS
 
 ```bash
-    cmake -B build -DCMAKE_INSTALL_PREFIX=/your/custom/path \
-          -DCMAKE_BUILD_TYPE=Release
+https://github.com/BillWaller/lf.git
+```
+
+#### SSH
+
+```bash
+git@github.com:BillWaller/lf.git
+```
+
+#### GitHub CLI
+
+```bash
+gh repo clone BillWaller/lf
 ```
 
 ---
+## CMake Build System
 
+Change to the source directory, lf/src, and type:
+
+```bash
+./build.sh
+```
+
+Still in the lf/src directory, type:
+
+```bash
+sudo ./build.sh install
+```
+
+---
+## Makefile Build System
+
+Change to the source directory, lf/src, and type:
+
+```bash
+make
+```
+
+Still in the lf/src directory, type:
+
+```bash
+    sudo make install
+```
+
+---
+## Resolving PATH Conflicts
+
+If you get a message that lf, timer, and/or lf.1.gz are not "first in PATH", this is normal, and indicates that an older file with the same name is already in your PATH, preceding the file you are installing. To prevent the older file from being found first in the search order, answer "y" when the installer asks if it can delete the older file. Once the older file is removed, a message confirming that the new file is "ok", means it will be the first found.
+
+```bash
+    /home/user/menuapp/bin/lf not first in PATH
+    May I delete /home/usr/menuapp/bin/lf? (y/n)->y
+    /usr/local/bin/lf ok
+```
+
+---
+## Install in a Custom Path
+
+To install lf in a custom path, such as $HOME/.local/bin, execute build.sh
+  with that path as the argument. For example:
+
+### CMake Build System With Custom Path
+
+```bash
+    sudo ./build.sh install $HOME/.local/bin
+```
+
+### Makefile Build System With Custom Path
+
+```bash
+    sudo make install PREFIX=$HOME/.local/bin
+```
+
+---
 ## Augmentation
 
 For shell scripting, it is strongly recommended that you augment lf with xargs, an application that builds and executes command lines from standard input. See:

@@ -9,42 +9,39 @@ exit_code=0
 red='[0;31m'
 green='[0;32m'
 reset='[0m'
-from="command line"
-PREFIX=/usr/local
-if [ "$#" == "2" ]; then
+from=""
+if [ "$#" ] >"1"; then
     if [ "$1" == "CMAKE" ] || [ "$1" == "Makefile" ]; then
-        from="$1"
-        shift
+        if [ -d "$2" ]; then
+            from="$1"
+            PREFIX=$2
+            echo using PREFIX=$PREFIX from $from
+        else
+            echo "Prefix directory $2 provided by $from does not exist"
+            echo "Usage: $0 <prefix>"
+            exit 1
+        fi
     fi
 fi
 if [ "$#" == "1" ]; then
     if [ -d "$1" ]; then
+        from="command line argument"
         PREFIX=$1
         echo using PREFIX=$PREFIX from $from
-        f_prefix=1
     else
         echo "Prefix directory $1 does not exist"
         echo "Usage: $0 <prefix>"
         exit 1
     fi
 fi
-if [ "$LF_HOME" != "" ]; then
-    if [ -d "$LF_HOME" ]; then
-        PREFIX=$LF_HOME
-        echo using PREFIX=$PREFIX from LF_HOME environment variable
-        f_prefix=1
-    else
-        echo "LF_HOME directory $LF_HOME does not exist"
-        echo "Usage: $0 <prefix>"
-        exit 1
+if [ "$from" == "" ]; then
+    if [ "$PREFIX" != "" ] && [ -d "$PREFIX" ]; then
+        echo using PREFIX=$PREFIX environment variable
+        from="environment variable"
     fi
-fi
-if [ "$f_prefix" != "1" ] && [ "$PREFIX" != "" ]; then
-    if [ -d "$PREFIX" ]; then
-        echo using PREFIX=$PREFIX from environment variable
-        f_prefix=1
-    else
-        echo "PREFIX directory $PREFIX does not exist"
+else
+    if [ "$PREFIX" == "" ]; then
+        echo "PREFIX not set"
         echo "Usage: $0 <prefix>"
         exit 1
     fi
@@ -53,13 +50,14 @@ for file in $(echo "lf
 timer"); do
     install_path=$PREFIX/bin/$file
     while [ "$install_path" != "$found_path" ]; do
+        echo whence file=$file
         found_path=$(whence $file)
         if [ "$install_path" != "$found_path" ]; then
-            perror "$red$found_path not first in PATH$reset"
+            echo "$red$found_path not first in PATH$reset"
             read -p "May I delete $found_path? (y/n)->" REPLY
             if [ "$REPLY" == "y" ] || [ "$REPLY" = "Y" ]; then
                 if [ ! -w $found_path ]; then
-                    perror "$red""insufficient permissions to delete""$found_path$reset"
+                    echo "$red""insufficient permissions to delete""$found_path$reset"
                     echo "Enter the following command to delete $found_path:"
                     echo "sudo rm -f $found_path"
                     echo "and run chkinst again"
@@ -72,6 +70,7 @@ timer"); do
             fi
         else
             echo $green$found_path ok$reset
+            break
         fi
     done
 done
@@ -96,27 +95,35 @@ else
         exit 1
     fi
 fi
-while [ "1" ]; do
-    found_path=$($LFMP $MANPATH $file 2>/dev/null | sed -n '1p')
-    install_path=$PREFIX/share/man/man1/$file
-    if [ "$install_path" != "$found_path" ]; then
-        perror "$red$found_path not first in PATH$reset"
-        read -p "May I delete $found_path? (y/n)->" REPLY
-        if [ "$REPLY" == "y" ] || [ "$REPLY" = "Y" ]; then
-            if [ ! -w $found_path ]; then
-                perror "$red""insufficient permissions to delete""$found_path$reset"
-                echo "Enter the following command to delete $found_path:"
-                echo "sudo rm -f $found_path"
-                echo "and run chkinst again"
-                exit 1
-            else
-                rm -f $found_path
-                echo $found_path deleted
-                hash -r
-            fi
+found_path=""
+f_success=false
+for file in $(echo "lf.1.gz
+timer.1.gz"); do
+    while [ "1" ]; do
+        found_path=$(./lfmp $MANPATH /$file 2>/dev/null | sed -n '1p')
+        if [ "$found_path" == "" ]; then
+            break
         fi
-    else
-        echo $green$found_path ok$reset
-        break
-    fi
+        install_path=$PREFIX/share/man/man1/$file
+        if [ "$install_path" != "$found_path" ]; then
+            read -p "May I delete $found_path? (y/n)->" REPLY
+            if [ "$REPLY" == "y" ] || [ "$REPLY" = "Y" ]; then
+                if [ ! -w $found_path ]; then
+                    perror "$red""insufficient permissions to delete""$found_path$reset"
+                    echo "Enter the following command to delete $found_path:"
+                    echo "sudo rm -f $found_path"
+                    echo "and run chkinst again"
+                    exit 1
+                else
+                    rm -f $found_path
+                    echo $found_path deleted
+                    hash -r
+                fi
+            fi
+        else
+            echo $green$found_path ok$reset
+            f_success=true
+            break
+        fi
+    done
 done

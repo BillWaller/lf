@@ -1,1 +1,1 @@
-gdb -x cmds.gdb -q --args ./lf lf_test_dir
+gdb -x cmds.gdb -q --args ./lf
