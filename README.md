@@ -87,13 +87,13 @@ gh repo clone BillWaller/lf
 Change to the source directory, lf/src, and type:
 
 ```bash
-./build.sh
+./cmake.sh
 ```
 
 Still in the lf/src directory, type:
 
 ```bash
-sudo ./build.sh install
+sudo ./cmake.sh install
 ```
 
 ---
@@ -132,13 +132,13 @@ If you get a message that lf, timer, and/or lf.1.gz are not "first in PATH", thi
 ---
 ## Install in a Custom Path
 
-To install lf in a custom path, such as $HOME/.local/bin, execute build.sh
+To install lf in a custom path, such as $HOME/.local/bin, execute cmake.sh
   with that path as the argument. For example:
 
 ### CMake Build System With Custom Path
 
 ```bash
-    sudo ./build.sh install $HOME/.local/bin
+    sudo ./cmake.sh install $HOME/.local/bin
 ```
 
 ### Makefile Build System With Custom Path
@@ -403,7 +403,7 @@ If you want to contribute code to lf, you must certify that your patches have be
 
 The gold standard for determining if a C program has concurrency conflicts is to run the code after compilation with -fsanitize=thread and -fsanitize=address, as these tools are aware of compiler and runtime internals.
 
-* To run with -fsanitize=thread or -fsanitize=address, edit lf/src/build.sh, change the build type to "Debug" and uncomment the appropriate line.
+* To run with -fsanitize=thread or -fsanitize=address, edit lf/src/cmake.sh, change the build type to "Debug" and uncomment the appropriate line.
 
 ```bash
 EXTRA="-DFSANITIZE_THREAD=ON"
