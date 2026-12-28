@@ -10,7 +10,7 @@ red='[0;31m'
 green='[0;32m'
 reset='[0m'
 from=""
-if [ "$#" ] >"1"; then
+if [ "$#" -gt "1" ]; then
     if [ "$1" == "CMAKE" ] || [ "$1" == "Makefile" ]; then
         if [ -d "$2" ]; then
             from="$1"
@@ -50,8 +50,7 @@ for file in $(echo "lf
 timer"); do
     install_path=$PREFIX/bin/$file
     while [ "$install_path" != "$found_path" ]; do
-        echo whence file=$file
-        found_path=$(whence $file)
+        found_path=$(which $file)
         if [ "$install_path" != "$found_path" ]; then
             echo "$red$found_path not first in PATH$reset"
             read -p "May I delete $found_path? (y/n)->" REPLY
@@ -100,7 +99,7 @@ f_success=false
 for file in $(echo "lf.1.gz
 timer.1.gz"); do
     while [ "1" ]; do
-        found_path=$(./lfmp $MANPATH /$file 2>/dev/null | sed -n '1p')
+        found_path=$(./lfmp $MANPATH $file 2>/dev/null | sed -n '1p')
         if [ "$found_path" == "" ]; then
             break
         fi

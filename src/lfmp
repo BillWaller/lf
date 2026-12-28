@@ -69,9 +69,11 @@ main() {
     IFS=":"
     for dir in $paths; do
         [ -z "$dir" ] && continue
-        wc=$(lf -r "$re" -L "$dir" | wc -l)
+        #       wc=$(lf -r "$re" -L "/$dir" | wc -l)
+        wc=$(find "$dir" -name "$re" | wc -l)
         count=$((count + wc))
-        lf -r "$re" -L "$dir"
+        # lf -r "$re" -L "/$dir"
+        find "$dir" -name "$re"
     done
     IFS="$old_ifs"
 }
