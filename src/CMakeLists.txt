@@ -75,6 +75,7 @@ find_program(GZIP_EXECUTABLE gzip)
 set(MAN1_PAGES
     lf
     timer
+    merge_ls_colors
 )
 
 set(MAN1_OUTPUTS "")
@@ -113,6 +114,8 @@ install(TARGETS lf timer DESTINATION ${CMAKE_INSTALL_BINDIR})
 #     install(FILES ${CMAKE_CURRENT_BINARY_DIR}/timer.1.gz DESTINATION
 #         ${CMAKE_INSTALL_MANDIR}/man1)
 #     install(FILES ${CMAKE_CURRENT_BINARY_DIR}/lf.1.gz DESTINATION
+#         ${CMAKE_INSTALL_MANDIR}/man1)
+#     install(FILES ${CMAKE_CURRENT_BINARY_DIR}/merge_ls_colors.1.gz DESTINATION
 #         ${CMAKE_INSTALL_MANDIR}/man1)
 #
 # endif()

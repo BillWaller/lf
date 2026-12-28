@@ -1,9 +1,15 @@
 #!/usr/bin/env bash
-
+# cmake.sh
+# cmake build script for lf
+# lf - A lightning fast, lock-free, multi-threaded file finder for linux
+# Copyright © Bill Waller 2025, 2026
+# MIT License
+# billxwaller@gmail.com
+# 7t5v3xbwlf
 if [ "$PREFIX" == "" ]; then
     PREFIX=/usr/local
 fi
-if [ "$#" ] >"0"; then
+if [ "$#" -gt "0" ]; then
     if [ "$1" == "-h" ] || [ "$1" == "--help" ]; then
         echo "Usage: $0 [clean|install|uninstall][<prefix>]"
         exit 0
@@ -13,11 +19,18 @@ if [ "$#" ] >"0"; then
         exit 0
     fi
     if [ "$1" == "install" ]; then
-        #        cmake --build build --target install --prefix "$PREFIX"
         if [ "$#" == "2" ]; then
             PREFIX="$2"
+            if [ ! -w "$PREFIX"/bin ]; then
+                echo "Error: $PREFIX/bin is not writable. Please run as root or use sudo."
+                exit 1
+            fi
             cmake --install build --prefix "$PREFIX"
         else
+            if [ ! -w "$PREFIX"/bin ]; then
+                echo "Error: $PREFIX/bin is not writable. Please run as root or use sudo."
+                exit 1
+            fi
             cmake --install build
         fi
         exit 0

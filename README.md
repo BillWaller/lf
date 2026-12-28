@@ -165,6 +165,11 @@ lf [option ...] [path] | xargs [option ...] [command] [initial-argument ...]
 ---
 ### Sample lf Output
 
+Below, find and lf produce identical information, though they do look different.
+Find is on the left, and lf (bordered in red) is on the right.
+
+![find vs lf](screenshots/lf_find.png)
+
 A simple lf command on a small subdirectory.
 
 -CA Colorize Always (including when STDOUT is redirected)
