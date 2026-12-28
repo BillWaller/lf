@@ -30,23 +30,56 @@ command or your previous \~/.ls_colors.
 -h display help message
 -c force creation of ~/.ls_colors
 
-# HOW TO USE
+# COLOR CODES
 
 First, create a file named ~/.my_ls_colors, and add your custom color codes to 
 it. The following list contains some example color codes that you may want to 
-use in your ~/.my_ls_colors file. The format is simple, *.ext;ansi_color_code, 
-where *.ext is the file extension and ansi_color code is a standard ANSI color 
-code.
+use in your ~/.my_ls_colors file. The format is simple: 
 
-In the examples, the particular type of ANSI color code used is the 256-color code, which is supported by most modern Linux terminals. The color codes are separated by a semicolon. Those beginning with 38 are foreground colors, and those beginning with 48 are background colors.
+*.ext;ansi_color_code, 
+
+where *.ext is the file extension and ansi_color code is a standard ANSI color 
+code. The codes that start with a 3 are foreground colors, while those that begin with 4 are background colors. 256 color codes are designated by 38;5 and 48;5, followed by a color number between 0 and 256. 24-bit truecolor codes are designated by 38;2 and 48;2, followed by three numbers, each between 0 and 255, which represent the red, green, and blue components of the color.
+
+ Codes and colors are separated by a semicolon.
+
+The three types of ANSI color codes:
+
+16 color 3\[1-7\];4\[1-7\], 9\[1-7\] for (high intensity), and 39, 49 for (default),
+
+256-color 38;5;\[0-255\];48;5;\[0-255\], or
+
+24-bit truecolor 38;2;R;G;B;48;2;R;G;B, where R, G, and B are numbers between 0
+and 255 representing the red, green, and blue components of the color
+respectively.
+
+You should use 256-color codes whenever possible, since they are supported by most modern Linux terminals.
 
 The sequence, 38;5;45, for example represents a foreground color of cyan, while 48;5;208 represents a background color of orange. The sequence 0;38;5;45 represents a foreground color of cyan with no additional attributes, while 1;38;5;45 represents a foreground color of cyan with bold text.
 
-If \~/.ls_colors does not exist, dircolors creates it, and \~/.my_ls_colors is merged with \~/.ls_colors into \~/.ls_colors
+# ATTRIBUTES
 
-If a key in \~/.my_ls_colors already exists in \~/.ls_colors, the entry from \~/.my_ls_colors will be used in the merged \~/.ls_colors
+You can also use attributes, designated by a number between 0 and 9. For example, in the description 1;38;5;45, the 1 indicates bold text.
 
-WARNING: This script will overwrite \~/.ls_colors with the merged contents of \~/.ls_colors and \~/.my_ls_colors. Absolutely no attempt is made to preserve the original contents of \~/.ls_colors or validate the contents of the resulting \~/.ls_colors. Use at your own risk.
+Attributes:
+
+1 - bold
+2 - dim
+3 - italic
+4 - underline
+5 - blink
+6 - rapid blink (rarely supported)
+7 - reverse
+8 - invisible
+9 - strikethrough
+
+# HOW THE MERGE WORKS
+
+If \~/.ls_colors does not exist, dircolors is used to create it, and \~/.my_ls_colors is merged into the new \~/.ls_colors.
+
+If a key in \~/.my_ls_colors already exists in \~/.ls_colors, the entry from \~/.my_ls_colors will be merged into \~/.ls_colors and the old entry will be removed.
+
+# DATA FILES
 
 A sample my_ls_colors file is included in C-Menu/src/scripts/my_ls_colors. You
 can copy it to your home directory with the following command:
@@ -55,22 +88,31 @@ can copy it to your home directory with the following command:
 cp C-Menu/src/scripts/my_ls_colors ~/.my_ls_colors
 ```
 
+or
+
+```bash
+cp lf/src/scripts/my_ls_colors ~/.my_ls_colors
+```
+
 You can edit ~/my_ls_colors with a text editor. For example:
 
 ```bash
 nvim ~/.my_ls_colors
 ```
 
-If you haven't memorized the ANSI color codes, you can refer to the color chart above, or you can use the following command to display a list of all 256 ANSI color codes in your terminal:
+# HOW TO FIND ANSI 256-COLOR CODES
+
+Use the following command to display a list of all 256 ANSI color codes in your terminal:
 
 ```bash
 view -L50 -C40 C-Menu/src/work/colors.txt
 ```
 
-## MERGING LS COLORS
+# CAUTION
 
-While merging, duplicate color codes will be removed, with the codes from
-~./my_ls_colors taking precedence over the codes from the dircolors command or \~/.ls_colors.
+This script will overwrite \~/.ls_colors with the merged contents of \~/.ls_colors and \~/.my_ls_colors. Absolutely no attempt is made to preserve the original contents of \~/.ls_colors or validate the contents of the resulting \~/.ls_colors. Use at your own risk.
+
+## TO MERGE INTO LS COLORS
 
 To merge your custom ~/.my_ls_colors with the color codes from the dircolors command or \~/.ls_colors, run the following command:
 
@@ -78,41 +120,54 @@ To merge your custom ~/.my_ls_colors with the color codes from the dircolors com
 merge_ls_colors
 ```
 
-If you want to force the creation of \~/.ls_colors using dircolors, and then
-merge your custom \~/.my_ls_colors, run the following command:
+You can force the creation of a new \~/.ls_colors using dircolors, and then merge your custom \~/.my_ls_colors by running the following command:
 
 ```bash
 merge_ls_colors -c
 ```
 
-To merge your custom ~/.my_ls_colors with \~/.ls_colors with the default dircolors and place the
-results in ~/.ls_colors, run the following command:
+# TO ACTIVATE YOUR NEW LS_COLORS
 
 ```bash
 source \~/.ls_colors
 ```
 
-# EXAMPLE MY LS COLORS FILE
+# EXAMPLE MY_LS_COLORS FILE
 
+The following example my_ls_colors file contains some common color codes that you may want to use in your ~/.my_ls_colors file. You can copy it to your home directory with the following command:
+
+From the C-Menu/src/scripts directory, type:
+
+```bash
+cp my_ls_colors ~/.my_ls_colors
+```
 
 ```
-*.avi=0;38;5;208
-*.awk=00;33
-*.c=00;33
-*.c++=0;38;5;48
+*.awk=1;38;2;255;127;0
+*.c=1;38;2;255;127;0
+*.c++=1;38;2;255;127;0
+*.cxx=1;38;2;255;127;0
+*.hxx=1;38;5;48
+*.clang-format=0;38;5;45
 *CMakeLists.txt=0;38;5;45
 *.conf=0;38;5;45
 *configure=0;38;5;45
-*.cpp=00;33
+*COPYRIGHT=0;38;5;252
+*.cpp=1;38;2;255;127;0
 *.diff=0;38;5;48
+*.flac=0;38;5;208
+*.gdb=00;35
 *.gitconfig=0;38;5;45
 *.gitignore=0;38;5;45
 *.go=00;33
-*.h=00;33
-*.h++=0;38;5;48
-*.hpp=00;33
+*.h=1;38;2;255;127;0
+*.h++=1;38;2;255;127;0
+*.h264=0;38;5;208
+*.hpp=1;38;2;255;127;0
 *.html=0;38;5;202
 *.css=0;38;5;45
+*.idx=00;36
+*.ignore=0;38;5;45
 *INSTALL=0;38;5;16;48;5;166
 *INSTALL.md=0;38;5;16;48;5;166
 *INSTALL.txt=0;38;5;16;48;5;166
@@ -124,15 +179,28 @@ source \~/.ls_colors
 *Makefile=0;38;5;45
 *.md=00;35
 *.mpeg=0;38;5;208
+*package-lock.json=0;38;5;248
 *README=0;38;5;16;48;5;166
 *README.md=0;38;5;16;48;5;166
 *README.txt=0;38;5;16;48;5;166
 *.rs=00;33
 *.sh=00;33
+*.tiff=0;38;5;208
 *.toml=0;38;5;45
+*.ttf=0;38;5;208
 *.yaml=0;38;5;45
 *.zig=00;33
 *.zip=4;38;5;203
+```
+
+# TO CREATE EDITABLE _LS_COLORS from LS_COLORS
+
+```bash
+tr ':' '\n' <<< "$LS_COLORS" >_ls_colors
+```
+
+```bash
+tr ':' '\n' < ~/.ls_colors | grep -v "'" >_ls_colors
 ```
 
 # COPYRIGHT
