@@ -11,14 +11,14 @@
       * [GitHub CLI](#github-cli)
   * [CMake Build System](#cmake-build-system)
   * [Makefile Build System](#makefile-build-system)
+  * [Documentation](#documentation)
   * [Resolving PATH Conflicts](#resolving-path-conflicts)
   * [Install in a Custom Path](#install-in-a-custom-path)
     * [CMake Build System With Custom Path](#cmake-build-system-with-custom-path)
     * [Makefile Build System With Custom Path](#makefile-build-system-with-custom-path)
   * [Augmentation](#augmentation)
-  * [lf Examples:](#lf-examples)
-    * [Short format sorted](#short-format-sorted)
-    * [Long format sorted](#long-format-sorted)
+    * [Sample lf Output](#sample-lf-output)
+    * [lf with Xargs](#lf-with-xargs)
     * [lf as Pick input](#lf-as-pick-input)
     * [lf with C-Menu Pick](#lf-with-c-menu-pick)
       * [lf and Pick with Rustlings Exercises](#lf-and-pick-with-rustlings-exercises)
@@ -112,6 +112,13 @@ Still in the lf/src directory, type:
 ```
 
 ---
+## Documentation
+
+[lf manual page](docs/lf.1.md)
+[timer manual page](docs/timer.1.md)
+[merge_ls_colors manual page](docs/merge_ls_colors.1.md)
+
+---
 ## Resolving PATH Conflicts
 
 If you get a message that lf, timer, and/or lf.1.gz are not "first in PATH", this is normal, and indicates that an older file with the same name is already in your PATH, preceding the file you are installing. To prevent the older file from being found first in the search order, answer "y" when the installer asks if it can delete the older file. Once the older file is removed, a message confirming that the new file is "ok", means it will be the first found.
@@ -155,11 +162,8 @@ Usage:
 lf [option ...] [path] | xargs [option ...] [command] [initial-argument ...]
 ```
 
-## lf Examples:
-
-[lf manual page](docs/lf.1.md)
-
-### Short format sorted
+---
+### Sample lf Output
 
 A simple lf command on a small subdirectory.
 
@@ -172,7 +176,7 @@ A simple lf command on a small subdirectory.
 
 ![lf Screenshot](screenshots/lf_dircolors.png)
 
-### Long format sorted
+### lf with Xargs
 
 ![lf long form](screenshots/lf_dircolors2.png)
 

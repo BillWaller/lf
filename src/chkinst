@@ -98,7 +98,8 @@ fi
 found_path=""
 f_success=false
 for file in $(echo "lf.1.gz
-timer.1.gz"); do
+timer.1.gz
+merge_ls_colors.1.gz"); do
     while [ "1" ]; do
         found_path=$(./lfmp $MANPATH $file 2>/dev/null | sed -n '1p')
         if [ "$found_path" == "" ]; then

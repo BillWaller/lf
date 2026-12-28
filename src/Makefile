@@ -50,7 +50,7 @@ INSTALL_MAN_DIR:=$(PREFIX)/share/man/man1
 CX:=-std=gnu2y
 CC:=gcc $(CX)
 BINEXES:=lf timer $(EXP0) $(EXP1) $(EXP2) $(EXP3)
-MANPAGES:=lf.1.gz timer.1.gz
+MANPAGES:=lf.1.gz timer.1.gz merge_ls_colors.1.gz
 COMMON_HDRS:=lf.h
 COMMON_SRCS:=lf.c
 CC+=$(CFLAGS)
@@ -128,6 +128,10 @@ timer.1.gz:	../docs/timer.1.md
 	pandoc -f markdown-smart -standalone --to man ../docs/timer.1.md -o timer.1
 	gzip -f timer.1
 
+merge_ls_colors.1.gz:	../docs/merge_ls_colors.1.md
+	pandoc -f markdown-smart -standalone --to man ../docs/merge_ls_colors.1.md -o merge_ls_colors.1
+	gzip -f merge_ls_colors.1
+
 clean:
 	rm -rf $(BINEXES) $(CFLOW_OUTPUT) .user_id .group_id core scan-build* \
 	perf.* x xx* *.[aeos] *.diff *.so \
@@ -163,11 +167,13 @@ install:
 	install -CDp timer 	 -t $(INSTALL_BIN_DIR)
 	install -CDp lf.1.gz -t $(INSTALL_MAN_DIR)
 	install -CDp timer.1.gz -t $(INSTALL_MAN_DIR)
+	install -CDp merge_ls_colors.1.gz -t $(INSTALL_MAN_DIR)
 	./chkinst Makefile $(PREFIX)
 
 install_man:
 	install -CDp lf.1.gz	-t $(INSTALL_MAN_DIR)
 	install -CDp timer.1.gz -t $(INSTALL_MAN_DIR)
+	install -CDp merge_ls_colors.1.gz -t $(INSTALL_MAN_DIR)
 
 uninstall:
 	rm -f $(INSTALL_BIN_DIR)/lf
@@ -177,3 +183,4 @@ uninstall:
 	rm -f $(INSTALL_BIN_DIR)/timer
 	rm -f $(INSTALL_MAN_DIR)/lf.1.gz
 	rm -f $(INSTALL_MAN_DIR)/timer.1.gz
+	rm -f $(INSTALL_MAN_DIR)/merge_ls_colors.1.gz
