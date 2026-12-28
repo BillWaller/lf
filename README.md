@@ -114,9 +114,9 @@ Still in the lf/src directory, type:
 ---
 ## Documentation
 
-[lf manual page](docs/lf.1.md)
-[timer manual page](docs/timer.1.md)
-[merge_ls_colors manual page](docs/merge_ls_colors.1.md)
+- [lf manual page](docs/lf.1.md)
+- [timer manual page](docs/timer.1.md)
+- [merge_ls_colors manual page](docs/merge_ls_colors.1.md)
 
 ---
 ## Resolving PATH Conflicts
