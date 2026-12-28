@@ -63,15 +63,15 @@ You can also use attributes, designated by a number between 0 and 9. For example
 
 Attributes:
 
-1 - bold
-2 - dim
-3 - italic
-4 - underline
-5 - blink
-6 - rapid blink (rarely supported)
-7 - reverse
-8 - invisible
-9 - strikethrough
+- 1 - bold
+- 2 - dim
+- 3 - italic
+- 4 - underline
+- 5 - blink
+- 6 - rapid blink (rarely supported)
+- 7 - reverse
+- 8 - invisible
+- 9 - strikethrough
 
 # HOW THE MERGE WORKS
 
