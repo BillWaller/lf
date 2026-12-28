@@ -50,7 +50,7 @@ INSTALL_MAN_DIR:=$(PREFIX)/share/man/man1
 CX:=-std=gnu2y
 CC:=gcc $(CX)
 BINEXES:=lf timer $(EXP0) $(EXP1) $(EXP2) $(EXP3)
-MANPAGES:=lf.1.gz
+MANPAGES:=lf.1.gz timer.1.gz
 COMMON_HDRS:=lf.h
 COMMON_SRCS:=lf.c
 CC+=$(CFLAGS)
@@ -124,6 +124,10 @@ lf.1.gz:	../docs/lf.1.md
 	pandoc -f markdown-smart -standalone --to man ../docs/lf.1.md -o lf.1
 	gzip -f lf.1
 
+timer.1.gz:	../docs/timer.1.md
+	pandoc -f markdown-smart -standalone --to man ../docs/timer.1.md -o timer.1
+	gzip -f timer.1
+
 clean:
 	rm -rf $(BINEXES) $(CFLOW_OUTPUT) .user_id .group_id core scan-build* \
 	perf.* x xx* *.[aeos] *.diff *.so \
@@ -155,13 +159,21 @@ install:
 	install -CDp lf      -t $(INSTALL_BIN_DIR)
 	install -CDp lfmp    -t $(INSTALL_BIN_DIR)
 	install -CDp libs    -t $(INSTALL_BIN_DIR)
-	install -CDp lf.1.gz -t $(INSTALL_MAN_DIR)
 	install -CDp lfsort	 -t $(INSTALL_BIN_DIR)
 	install -CDp timer 	 -t $(INSTALL_BIN_DIR)
+	install -CDp lf.1.gz -t $(INSTALL_MAN_DIR)
+	install -CDp timer.1.gz -t $(INSTALL_MAN_DIR)
 	./chkinst Makefile $(PREFIX)
 
 install_man:
 	install -CDp lf.1.gz	-t $(INSTALL_MAN_DIR)
+	install -CDp timer.1.gz -t $(INSTALL_MAN_DIR)
 
 uninstall:
-	$(INSTALL_BIN_DIR)/lf
+	rm -f $(INSTALL_BIN_DIR)/lf
+	rm -f $(INSTALL_BIN_DIR)/lfmp
+	rm -f $(INSTALL_BIN_DIR)/libs
+	rm -f $(INSTALL_BIN_DIR)/lfsort
+	rm -f $(INSTALL_BIN_DIR)/timer
+	rm -f $(INSTALL_MAN_DIR)/lf.1.gz
+	rm -f $(INSTALL_MAN_DIR)/timer.1.gz

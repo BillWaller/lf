@@ -46,6 +46,7 @@ else
         exit 1
     fi
 fi
+export PATH=$PREFIX/bin:$PATH
 for file in $(echo "lf
 timer"); do
     install_path=$PREFIX/bin/$file
