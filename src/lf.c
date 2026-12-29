@@ -74,19 +74,19 @@ int stdin_fd, stdout_fd, stderr_fd, tty_fd, pipe_in, pipe_out;
 // D-DEQUEUE, A-ALL, O-ONLY_ERRORS, T-THREADS, S-SPIN_COUNT, L-LOCAL_TIME,
 // Z-ZULU_TIME, X-CODER_TIME"
 log_level ll_t[] = {
-    [NONE] = {'0', "NONE", 0, "\033[37m"},
-    [CONFIG] = {'C', "CONFIG", 0b1, "\033[37m"},
-    [INFO] = {'I', "INFO", 0b10, "\033[1;30;46m"},
-    [ERROR] = {'E', "ERROR", 0b100, "\033[1;38;2;255;150;0m"},
-    [DEBUG] = {'4', "DEBUG", 0b1000, "\033[31m"},
-    [CYCLE] = {'Y', "CYCLE", 0b10000, "\033[33m"},
-    [BADLINK] = {'B', "BADLINK", 0b100000, "\033[35m"},
-    [ENQUEUE] = {'N', "ENQUEUE", 0b1000000, "\033[35m"},
-    [DEQUEUE] = {'D', "DEQUEUE", 0b10000000, "\033[36m"},
-    [ALL] = {'A', "ALL", 0b100000000, "\033[1;47;30m"},
-    [ONLY_ERRORS] = {'O', "ONLY_ERRORS", 0b1000000000, ""},
-    [THREADS] = {'S', "THREADS", 0b10000000000, "\033[1;40;35m"},
-    [SPIN_COUNT] = {'S', "SPIN_COUNT", 0b100000000000, "\033[1;40;35m"},
+    [LL_NONE] = {'0', "NONE", 0, "\033[37m"},
+    [LL_CONFIG] = {'C', "CONFIG", 0b1, "\033[37m"},
+    [LL_INFO] = {'I', "INFO", 0b10, "\033[1;30;46m"},
+    [LL_ERROR] = {'E', "ERROR", 0b100, "\033[1;38;2;255;150;0m"},
+    [LL_DEBUG] = {'4', "DEBUG", 0b1000, "\033[31m"},
+    [LL_CYCLE] = {'Y', "CYCLE", 0b10000, "\033[33m"},
+    [LL_BADLINK] = {'B', "BADLINK", 0b100000, "\033[35m"},
+    [LL_ENQUEUE] = {'N', "ENQUEUE", 0b1000000, "\033[35m"},
+    [LL_DEQUEUE] = {'D', "DEQUEUE", 0b10000000, "\033[36m"},
+    [LL_ALL] = {'A', "ALL", 0b100000000, "\033[1;47;30m"},
+    [LL_ONLY_ERRORS] = {'O', "ONLY_ERRORS", 0b1000000000, ""},
+    [LL_THREADS] = {'S', "THREADS", 0b10000000000, "\033[1;40;35m"},
+    [LL_SPIN_COUNT] = {'S', "SPIN_COUNT", 0b100000000000, "\033[1;40;35m"},
     {'R', "RESET", 0, "\033[0m"},
 };
 const char *tss_s[] = {TIMESTAMP_STYLE(AS_STRINGS)};
@@ -99,25 +99,25 @@ const char *sgr_s[] = {ANSI_COLOR_LIST(AS_STRINGS)};
  * index is the ANSI escape code for that color.
  */
 const char *sgr_c[] = {
-    [BLACK] = "\033[30m",
-    [RED] = "\033[31m",
-    [GREEN] = "\033[32m",
-    [YELLOW] = "\033[33m",
-    [BLUE] = "\033[34m",
-    [CYAN] = "\033[35m",
-    [MAGENTA] = "\033[36m",
-    [WHITE] = "\033[37m",
-    [BBLACK] = "\033[1;30m",
-    [BRED] = "\033[1;31m",
-    [BGREEN] = "\033[1;32m",
-    [BYELLOW] = "\033[1;33m",
-    [BBLUE] = "\033[1;34m",
-    [BCYAN] = "\033[1;35m",
-    [BMAGENTA] = "\033[1;36m",
-    [BWHITE] = "\033[1;37m",
-    [ORANGE] = "\033[38;5;214m",
-    [BORANGE] = "\033[1;38;2;255;150;0m",
-    [RESET] = "\033[0m",
+    [AC_BLACK] = "\033[30m",
+    [AC_RED] = "\033[31m",
+    [AC_GREEN] = "\033[32m",
+    [AC_YELLOW] = "\033[33m",
+    [AC_BLUE] = "\033[34m",
+    [AC_CYAN] = "\033[35m",
+    [AC_MAGENTA] = "\033[36m",
+    [AC_WHITE] = "\033[37m",
+    [AC_BBLACK] = "\033[1;30m",
+    [AC_BRED] = "\033[1;31m",
+    [AC_BGREEN] = "\033[1;32m",
+    [AC_BYELLOW] = "\033[1;33m",
+    [AC_BBLUE] = "\033[1;34m",
+    [AC_BCYAN] = "\033[1;35m",
+    [AC_BMAGENTA] = "\033[1;36m",
+    [AC_BWHITE] = "\033[1;37m",
+    [AC_ORANGE] = "\033[38;5;214m",
+    [AC_BORANGE] = "\033[1;38;2;255;150;0m",
+    [AC_RESET] = "\033[0m",
 };
 int lfargc;
 char *lfargs[3];
@@ -200,16 +200,10 @@ static struct argp_option options[] = {
     {"", 0, 0, OPTION_DOC | OPTION_NO_USAGE, ORANGE("DATE RANGE"), 11},
 
     {"after", 'a', _("time"), 0,
-     GREEN("Last Modified after YYYY-MM-DDTHH:MM:SS"), 12},
+     GREEN("After (newer than) YYYY-MM-DDTHH:MM:SS or Nx, where N is a number and x is y-years, mo-months, d-days, h-hours, m-minutes, s-seconds, Suffix: A-access, B-birth, C-change, M-modification"), 12},
 
     {"before", 'b', _("time"), 0,
-     GREEN("Last Modified before YYYY-MM-DDTHH:MM:SS"), 13},
-
-    {"newer_than", 'A', _("time"), 0,
-     GREEN("newer than Nx, where N is the number and x is y for years, d for days, h for hours, and m for minutes"), 14},
-
-    {"older_than", 'B', _("time"), 0,
-     GREEN("Older than Nx, where N is the number and x is y for years, d for days, h for hours, and m for minutes"), 15},
+     GREEN("Before (older than) YYYY-MM-DDTHH:MM:SS or Nx, where N is the number and x is y-years, mo-months, d-days, h-hours, m-minutes, s-seconds, Suffix: A-access B-birth, C-change, M-modification"), 13},
 
     // 2-Selection criteria
     {_(""), 0, 0, OPTION_DOC | OPTION_NO_USAGE, _(""), 20},
@@ -277,7 +271,19 @@ static error_t parse_opt(int key, char *arg, struct argp_state *state) {
     bool a_toi_error = false;
     switch (key) {
     case 'a':
-        __G->after = parse_local_date_time(arg);
+        if (arg[0] == '-') {
+            // cull the leading '-' from the argument string
+            char *d = arg;
+            char *s = arg;
+            while (*++s)
+                *d++ = *s;
+            *d = '\0';
+        }
+        __G->after_event = get_file_event(arg);
+        if (string_contains(arg, "-T:"))
+            __G->after = parse_local_date_time(arg);
+        else
+            __G->after = parse_date_time_delta(arg);
         if (__G->before != 0) {
             if (__G->after && __G->before && __G->before < __G->after) {
                 fprintf(stderr, _("-a time must be before -b time.\n"));
@@ -285,29 +291,23 @@ static error_t parse_opt(int key, char *arg, struct argp_state *state) {
             }
         }
         break;
-    case 'A':
-        __G->after = parse_time_ago(arg);
-        if (__G->before != 0) {
-            if (__G->after && __G->before && __G->before < __G->after) {
-                fprintf(stderr, _("-A time must be before -B time.\n"));
-                __G->after = 0;
-            }
-        }
-        break;
     case 'b':
-        __G->before = parse_local_date_time(arg);
+        if (arg[0] == '-') {
+            // cull the leading '-' from the argument string
+            char *d = arg;
+            char *s = arg;
+            while (*++s)
+                *d++ = *s;
+            *d = '\0';
+        }
+        __G->before_event = get_file_event(arg);
+        if (string_contains(arg, "-T:"))
+            __G->before = parse_local_date_time(arg);
+        else
+            __G->before = parse_date_time_delta(arg);
         if (__G->after != 0) {
             if (__G->after && __G->before && __G->before < __G->after) {
                 fprintf(stderr, _("-b time must be after -a time.\n"));
-                __G->before = 0;
-            }
-        }
-        break;
-    case 'B':
-        __G->before = parse_time_ago(arg);
-        if (__G->after != 0) {
-            if (__G->after && __G->before && __G->before < __G->after) {
-                fprintf(stderr, _("-B time must be after -A time.\n"));
                 __G->before = 0;
             }
         }
@@ -391,48 +391,48 @@ static error_t parse_opt(int key, char *arg, struct argp_state *state) {
             while (log_p[i]) {
                 switch (log_p[i]) {
                 case 'C': // CONFIG
-                    __G->disp_level_mask |= ll_t[CONFIG].bits;
+                    __G->disp_level_mask |= ll_t[LL_CONFIG].bits;
                     break;
                 case 'I': // INFO:
-                    __G->disp_level_mask |= ll_t[INFO].bits;
+                    __G->disp_level_mask |= ll_t[LL_INFO].bits;
                     break;
                 case 'E': // ERROR
-                    __G->disp_level_mask |= ll_t[ERROR].bits;
+                    __G->disp_level_mask |= ll_t[LL_ERROR].bits;
                     break;
                 case '4': // DEBUG
-                    __G->disp_level_mask |= ll_t[DEBUG].bits;
+                    __G->disp_level_mask |= ll_t[LL_DEBUG].bits;
                     break;
                 case 'Y': // CYCLE
-                    __G->disp_level_mask |= ll_t[CYCLE].bits;
+                    __G->disp_level_mask |= ll_t[LL_CYCLE].bits;
                     break;
                 case 'B': // BADLINK
-                    __G->disp_level_mask |= ll_t[BADLINK].bits;
+                    __G->disp_level_mask |= ll_t[LL_BADLINK].bits;
                     break;
                 case 'N': // ENQUEUE
-                    __G->disp_level_mask |= ll_t[ENQUEUE].bits;
+                    __G->disp_level_mask |= ll_t[LL_ENQUEUE].bits;
                     break;
                 case 'D': // DEQUEUE
-                    __G->disp_level_mask |= ll_t[DEQUEUE].bits;
+                    __G->disp_level_mask |= ll_t[LL_DEQUEUE].bits;
                     break;
                 case 'A': // ALL
-                    __G->disp_level_mask |= ll_t[ALL].bits;
+                    __G->disp_level_mask |= ll_t[LL_ALL].bits;
                     break;
                 case '0':
                 case 'O': // ONLY_ERRORS
                     __G->only_errors = true;
-                    __G->disp_level_mask |= ll_t[ONLY_ERRORS].bits;
+                    __G->disp_level_mask |= ll_t[LL_ONLY_ERRORS].bits;
                     break;
                 case 'T': // THREAD_COUNT
                     __G->f_report_nthreads = true;
                     break;
                 case 'L': // LOCAL
-                    __G->disp_timestamp_style = LOCAL_TIME;
+                    __G->disp_timestamp_style = TS_LOCAL_TIME;
                     break;
                 case 'Z': // ZULU
-                    __G->disp_timestamp_style = ZULU_TIME;
+                    __G->disp_timestamp_style = TS_ZULU_TIME;
                     break;
                 case 'X': // CODER
-                    __G->disp_timestamp_style = CODER_TIME;
+                    __G->disp_timestamp_style = TS_CODER_TIME;
                     break;
                 default:
                     break;
@@ -452,40 +452,40 @@ static error_t parse_opt(int key, char *arg, struct argp_state *state) {
             while (log_p[i]) {
                 switch (log_p[i]) {
                 case 'I': // INFO:
-                    __G->file_level_mask |= ll_t[INFO].bits;
+                    __G->file_level_mask |= ll_t[LL_INFO].bits;
                     break;
                 case 'E': // ERROR
-                    __G->file_level_mask |= ll_t[ERROR].bits;
+                    __G->file_level_mask |= ll_t[LL_ERROR].bits;
                     break;
                 case '4': // DEBUG
-                    __G->file_level_mask |= ll_t[DEBUG].bits;
+                    __G->file_level_mask |= ll_t[LL_DEBUG].bits;
                     break;
                 case 'Y': // CYCLE
-                    __G->file_level_mask |= ll_t[CYCLE].bits;
+                    __G->file_level_mask |= ll_t[LL_CYCLE].bits;
                     break;
                 case 'B': // BADLINK
-                    __G->file_level_mask |= ll_t[BADLINK].bits;
+                    __G->file_level_mask |= ll_t[LL_BADLINK].bits;
                     break;
                 case 'N': // ENQUEUE
-                    __G->file_level_mask |= ll_t[ENQUEUE].bits;
+                    __G->file_level_mask |= ll_t[LL_ENQUEUE].bits;
                     break;
                 case 'D': // DEQUEUE
-                    __G->file_level_mask |= ll_t[DEQUEUE].bits;
+                    __G->file_level_mask |= ll_t[LL_DEQUEUE].bits;
                     break;
                 case 'A': // ALL
-                    __G->file_level_mask |= ll_t[ALL].bits;
+                    __G->file_level_mask |= ll_t[LL_ALL].bits;
                     break;
                 case 'T': // THREADS
                     __G->f_report_nthreads = true;
                     break;
                 case 'L': // LOCAL
-                    __G->file_timestamp_style = LOCAL_TIME;
+                    __G->file_timestamp_style = TS_LOCAL_TIME;
                     break;
                 case 'Z': // ZULU
-                    __G->file_timestamp_style = ZULU_TIME;
+                    __G->file_timestamp_style = TS_ZULU_TIME;
                     break;
                 case 'X': // CODER
-                    __G->file_timestamp_style = CODER_TIME;
+                    __G->file_timestamp_style = TS_CODER_TIME;
                     break;
                 default:
                     break;
@@ -678,8 +678,8 @@ int main(int argc, char **argv) {
     __G->include_xtypes = 0;
     __G->sort = false;
     __G->sort_reverse = false;
-    __G->file_timestamp_style = LOCAL_TIME;
-    __G->disp_timestamp_style = LOCAL_TIME;
+    __G->file_timestamp_style = TS_LOCAL_TIME;
+    __G->disp_timestamp_style = TS_LOCAL_TIME;
     __G->include_hidden = false; // By default, hidden files are suppressed.
     __G->hidden_only = false;
     __G->flags |= LF_HIDE; // Turn hide flag on
@@ -891,7 +891,7 @@ void debug_out(GlobalContext *__G, int argc, char **argv) {
     int len = 0;
     int i;
     bool addspace_before = false;
-    if (!(__G->disp_level_mask & ll_t[CONFIG].bits))
+    if (!(__G->disp_level_mask & ll_t[LL_CONFIG].bits))
         return;
     for (i = 0; i < argc; i++) {
         len = len + strlen(argv[i]);
@@ -914,33 +914,33 @@ void debug_out(GlobalContext *__G, int argc, char **argv) {
     fprintf(stderr, "%s\n\n", LF_VERSION);
     fprintf(stderr, "%s\n", _("Display Log Level"));
     fprintf(stderr, _("  C-config       %s\n"),
-            __G->disp_level_mask & ll_t[CONFIG].bits ? _("true")
-                                                     : _("|    false"));
+            __G->disp_level_mask & ll_t[LL_CONFIG].bits ? _("true")
+                                                        : _("|    false"));
     fprintf(stderr, _("  I-info         %s\n"),
-            __G->disp_level_mask & ll_t[INFO].bits ? _("true") : _("|    false"));
+            __G->disp_level_mask & ll_t[LL_INFO].bits ? _("true") : _("|    false"));
     fprintf(stderr, _("  E-errors       %s\n"),
-            __G->disp_level_mask & ll_t[ERROR].bits ? _("true") : _("|    false"));
+            __G->disp_level_mask & ll_t[LL_ERROR].bits ? _("true") : _("|    false"));
     fprintf(stderr, _("  4-debug        %s\n"),
-            __G->disp_level_mask & ll_t[DEBUG].bits ? _("true") : _("|    false"));
+            __G->disp_level_mask & ll_t[LL_DEBUG].bits ? _("true") : _("|    false"));
     fprintf(stderr, _("  Y-cycle        %s\n"),
-            __G->disp_level_mask & ll_t[CYCLE].bits ? _("true") : _("|    false"));
+            __G->disp_level_mask & ll_t[LL_CYCLE].bits ? _("true") : _("|    false"));
     fprintf(stderr, _("  B-badlink      %s\n"),
-            __G->disp_level_mask & ll_t[BADLINK].bits ? _("true") : _("|    false"));
+            __G->disp_level_mask & ll_t[LL_BADLINK].bits ? _("true") : _("|    false"));
     fprintf(stderr, _("  N-enqueue      %s\n"),
-            __G->disp_level_mask & ll_t[ENQUEUE].bits ? _("true")
-                                                      : _("|    false"));
+            __G->disp_level_mask & ll_t[LL_ENQUEUE].bits ? _("true")
+                                                         : _("|    false"));
     fprintf(stderr, _("  D-dequeue      %s\n"),
-            __G->disp_level_mask & ll_t[DEQUEUE].bits ? _("true")
-                                                      : _("|    false"));
+            __G->disp_level_mask & ll_t[LL_DEQUEUE].bits ? _("true")
+                                                         : _("|    false"));
     fprintf(stderr, _("  A-all          %s\n"),
-            __G->disp_level_mask & ll_t[ALL].bits ? _("true")
-                                                  : _("|    false"));
+            __G->disp_level_mask & ll_t[LL_ALL].bits ? _("true")
+                                                     : _("|    false"));
     fprintf(stderr, _("  T-Threads      %s\n"),
-            __G->disp_level_mask & ll_t[THREADS].bits ? _("true")
-                                                      : _("|    false"));
+            __G->disp_level_mask & ll_t[LL_THREADS].bits ? _("true")
+                                                         : _("|    false"));
     fprintf(stderr, _("  O-only errors  %s\n"),
-            __G->disp_level_mask & ll_t[ONLY_ERRORS].bits ? _("true")
-                                                          : _("|    false"));
+            __G->disp_level_mask & ll_t[LL_ONLY_ERRORS].bits ? _("true")
+                                                             : _("|    false"));
     fprintf(stderr, _("  f_colors       %s\n"),
             __G->f_colors ? _("true") : _("|    false"));
     fprintf(stderr, "\n");
@@ -1007,19 +1007,20 @@ void debug_out(GlobalContext *__G, int argc, char **argv) {
     if (__G->flags & LF_EXC_REGEX)
         for (int ere_idx = 0; ere_idx < __G->ere_idx; ere_idx++)
             fprintf(stderr, "Exclude regex[%d]: %s\n", ere_idx, __G->ere[ere_idx]);
+    char *file_event_type[] = {"access", "birth", "change", "modify"};
     if (__G->after) {
         char buf1[32];
         char buf2[32];
         format_local_timestamp(__G->after, buf1, sizeof(buf1));
-        format_time_ago(__G->after, buf2, sizeof(buf2));
-        fprintf(stderr, _("Modified after: %s - %s\n"), buf1, buf2);
+        format_date_time_delta(__G->after, buf2, sizeof(buf2));
+        fprintf(stderr, _("%s newer than: %s - %s\n"), file_event_type[__G->after_event], buf1, buf2);
     }
     if (__G->before) {
         char buf1[32];
         char buf2[32];
         format_local_timestamp(__G->before, buf1, sizeof(buf1));
-        format_time_ago(__G->before, buf2, sizeof(buf2));
-        fprintf(stderr, _("Modified before: %s - %s\n"), buf1, buf2);
+        format_date_time_delta(__G->before, buf2, sizeof(buf2));
+        fprintf(stderr, _("%s older than: %s - %s\n"), file_event_type[__G->before_event], buf1, buf2);
     }
     if (__G->file_size_min) {
         const char *units[] = {"b", "Kb", "Mb", "Gb", "Tb", "Pb", "Eb"};
@@ -1075,11 +1076,11 @@ bool run_lf(GlobalContext *__G, int argc, char **argv) {
         __G->suppress_types = __G->include_types ^ 0xff;
     __G->include_hidden = !(__G->flags & LF_HIDE);
     int reti = 0;
-    if ((__G->file_level_mask & ll_t[BADLINK].bits) ||
-        (__G->disp_level_mask & ll_t[BADLINK].bits))
+    if ((__G->file_level_mask & ll_t[LL_BADLINK].bits) ||
+        (__G->disp_level_mask & ll_t[LL_BADLINK].bits))
         __G->badlink_check = true;
-    if ((__G->file_level_mask & ll_t[CYCLE].bits) ||
-        (__G->disp_level_mask & ll_t[CYCLE].bits))
+    if ((__G->file_level_mask & ll_t[LL_CYCLE].bits) ||
+        (__G->disp_level_mask & ll_t[LL_CYCLE].bits))
         __G->cycle_check = true;
     __G->reg_flags = REG_EXTENDED;
     if (__G->ignore_case)
@@ -1091,7 +1092,7 @@ bool run_lf(GlobalContext *__G, int argc, char **argv) {
                 ssnprintf(__G->log_record, MAX_LOG_REC_LEN - 1,
                           _("__G->re: '%s' Invalid pattern\n"), __G->re[re_idx]);
                 if (__G->f_logging)
-                    lf_log(ERROR, "%s", __G->log_record);
+                    lf_log(LL_ERROR, "%s", __G->log_record);
                 regfree(&__G->compiled_re[re_idx]);
                 return false;
             }
@@ -1104,13 +1105,13 @@ bool run_lf(GlobalContext *__G, int argc, char **argv) {
                 ssnprintf(__G->log_record, MAX_LOG_REC_LEN - 1,
                           _("__G->ere: '%s' Invalid pattern\n"), __G->ere[ere_idx]);
                 if (__G->f_logging)
-                    lf_log(ERROR, "%s", __G->log_record);
+                    lf_log(LL_ERROR, "%s", __G->log_record);
                 regfree(&__G->compiled_ere[ere_idx]);
                 return false;
             }
         }
     }
-    if (__G->disp_level_mask & ll_t[CONFIG].bits) {
+    if (__G->disp_level_mask & ll_t[LL_CONFIG].bits) {
         debug_out(__G, argc, argv);
         exit(EXIT_SUCCESS);
     }
@@ -1121,7 +1122,7 @@ bool run_lf(GlobalContext *__G, int argc, char **argv) {
     if (rc != 0)
         return false;
     if (__G->f_logging)
-        lf_log(INFO, "Initializing lf Memory");
+        lf_log(LL_INFO, "Initializing lf Memory");
     atomic_init(&__G->enqueue_pos, 0);
     atomic_init(&__G->dequeue_pos, 0);
     atomic_init(&__G->shut_down, 0);
@@ -1144,20 +1145,20 @@ bool run_lf(GlobalContext *__G, int argc, char **argv) {
                   __G->base_path);
         fprintf(stderr, "%s", __G->log_record);
         if (__G->f_logging)
-            lf_log(ERROR, "%s", __G->log_record);
+            lf_log(LL_ERROR, "%s", __G->log_record);
         termination_status = TS_ERROR;
         goto endlf;
     }
     if (__G->f_logging)
-        lf_log(INFO, _("Root path: %s"), __G->base_path);
+        lf_log(LL_INFO, _("Root path: %s"), __G->base_path);
     // Push the root node into the queue arena
     push_root_node(__G, sb.st_dev, sb.st_ino);
     if (__G->f_logging)
-        lf_log(INFO, _("Starting threads"));
+        lf_log(LL_INFO, _("Starting threads"));
     __G->threads = calloc(__G->nthreads, sizeof(pthread_t));
     if (!__G->threads) {
         if (__G->f_logging)
-            lf_log(ERROR, _("Out of memory allocating threads"));
+            lf_log(LL_ERROR, _("Out of memory allocating threads"));
         fprintf(stderr, _("Out of memory allocating threads\n"));
         goto endlf;
     }
@@ -1165,7 +1166,7 @@ bool run_lf(GlobalContext *__G, int argc, char **argv) {
         rc = pthread_create(&__G->threads[i], NULL, worker, __G);
         if (rc != 0) {
             if (__G->f_logging)
-                lf_log(ERROR, _("Error: Unable to create thread %d"), rc);
+                lf_log(LL_ERROR, _("Error: Unable to create thread %d"), rc);
             fprintf(stderr, _("Error: Unable to create thread %d"), rc);
             __G->shut_down = 1;
             termination_status = TS_ERROR;
@@ -1174,7 +1175,7 @@ bool run_lf(GlobalContext *__G, int argc, char **argv) {
     }
 endlf:
     if (__G->f_logging)
-        lf_log(INFO, "Waiting for threads to finish...");
+        lf_log(LL_INFO, "Waiting for threads to finish...");
     for (int i = 0; i < __G->nthreads; i++)
         pthread_join(__G->threads[i], NULL);
     // rc = pthread_mutex_destroy(&__G->output_mutex);
@@ -1997,7 +1998,7 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
     }
     if (unlikely(__tl->dir_fd == -1)) {
         if (__G->f_logging) {
-            lf_log(ERROR, "OPEN_FAIL,%s,%s", __tl->path, strerror(errno));
+            lf_log(LL_ERROR, "OPEN_FAIL,%s,%s", __tl->path, strerror(errno));
         } else
             fprintf(stderr, "OPEN_FAIL,%s,%d:%s\n", __tl->path, errno, strerror(errno));
         flush_output_buffer(__G, __tl);
@@ -2008,7 +2009,7 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
         if (unlikely(nread == -1)) {
             atomic_fetch_add(&__G->error_count, 1);
             if (__G->f_logging)
-                lf_log(ERROR, "READDIR_FAIL,%s,%s", __tl->path, strerror(errno));
+                lf_log(LL_ERROR, "READDIR_FAIL,%s,%s", __tl->path, strerror(errno));
             break;
         }
         if (unlikely(nread == 0))
@@ -2040,7 +2041,7 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
                              AT_SYMLINK_NOFOLLOW);
                 if (rc == -1) {
                     atomic_fetch_add(&__G->error_count, 1);
-                    lf_log(BADLINK, "LSTAT_FAIL,%s/%s,%s", __tl->path, entry->d_name,
+                    lf_log(LL_BADLINK, "LSTAT_FAIL,%s/%s,%s", __tl->path, entry->d_name,
                            strerror(errno));
                 } else {
                     actual_ino = __tl->sb->st_ino;
@@ -2076,7 +2077,7 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
                             print_file(__G, __tl);
                             __tl->path[__tl->parent_path_len] = '\0';
                         } else
-                            lf_log(BADLINK, _("%s/%s,%s BADLINK: %s"), __tl->path, entry->d_name,
+                            lf_log(LL_BADLINK, _("%s/%s,%s LL_BADLINK: %s"), __tl->path, entry->d_name,
                                    strerror(errno), __tl->emsg);
                     } else {
                         effective_ino = __tl->sb->st_ino;
@@ -2105,7 +2106,7 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
                             print_file(__G, __tl);
                             __tl->path[__tl->parent_path_len] = '\0';
                         } else {
-                            lf_log(ERROR, "READLINK_FAIL,%s/%s,%s",
+                            lf_log(LL_ERROR, "READLINK_FAIL,%s/%s,%s",
                                    __tl->path, entry->d_name, strerror(errno));
                         }
                     }
@@ -2124,7 +2125,7 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
                         atomic_fetch_add_explicit(&__G->error_count, 1,
                                                   memory_order_relaxed);
                         if (!__G->only_errors) {
-                            lf_log(CYCLE, "Target item: dev: %lu, ino: %lu, Name: %s/%s",
+                            lf_log(LL_CYCLE, "Target item: dev: %lu, ino: %lu, Name: %s/%s",
                                    effective_dev, effective_ino, __tl->path, entry->d_name);
                         }
                         build_path(__tl, entry->d_name);
@@ -2196,7 +2197,7 @@ void flush_stage_buffer(GlobalContext *__G, ThreadLocal *__tl) {
         atomic_fetch_sub_explicit(&__G->active_tasks, __tl->stage_idx, memory_order_relaxed);
         atomic_fetch_add_explicit(&__G->error_count, 1, memory_order_relaxed);
         if (__G->f_logging)
-            lf_log(ERROR, "STAGE_ENQUEUE_FAIL,%s", __tl->path);
+            lf_log(LL_ERROR, "STAGE_ENQUEUE_FAIL,%s", __tl->path);
     }
     __tl->stage_idx = 0;
 }
@@ -2288,16 +2289,28 @@ int print_file(GlobalContext *__G, ThreadLocal *__tl) {
                     break;
             }
         }
-        if (unlikely(__G->before)) { // Last file modification
+        if (unlikely(__G->before)) {
             if (!__tl->sb_cached && stat(__tl->path, __tl->sb) == 0)
                 __tl->sb_cached = true;
-            if (__tl->sb->st_mtime >= __G->before)
+            if (__G->before_event == 'A') {
+                if (__tl->sb->st_atime >= __G->before)
+                    break;
+            } else if (__G->before_event == 'C') {
+                if (__tl->sb->st_ctime >= __G->before)
+                    break;
+            } else if (__tl->sb->st_mtime >= __G->before)
                 break;
         }
-        if (unlikely(__G->after)) { // Last file modification
+        if (unlikely(__G->after)) {
             if (!__tl->sb_cached && stat(__tl->path, __tl->sb) == 0)
                 __tl->sb_cached = true;
-            if (__tl->sb->st_mtime <= __G->after)
+            if (__G->after_event == 'A') {
+                if (__tl->sb->st_atime >= __G->after)
+                    break;
+            } else if (__G->after_event == 'C') {
+                if (__tl->sb->st_ctime >= __G->after)
+                    break;
+            } else if (__tl->sb->st_mtime <= __G->after)
                 break;
         }
         if (unlikely(__G->file_size_min)) {
@@ -2544,25 +2557,25 @@ void coders_timestamp(LogCtx *log_ctx) {
     *p++ = '[';
     p = write_uint2d(p, cur_sec);
     *p++ = '.';
-    WRITE_STR(p, sgr_c[YELLOW]);
+    WRITE_STR(p, sgr_c[AC_YELLOW]);
     p = write_uint3d(p, cur_ms);
     *p++ = '_';
     p = write_uint3d(p, cur_us);
     *p++ = '_';
     p = write_uint3d(p, cur_ns);
-    WRITE_STR(p, sgr_c[RESET]);
+    WRITE_STR(p, sgr_c[AC_RESET]);
     *p++ = ']';
     // --- Block 2: Interval Time Timestamp ---
     *p++ = '[';
     p = write_interval_sec(p, int_sec); // Handles arbitrary size safely
     *p++ = '.';
-    WRITE_STR(p, sgr_c[YELLOW]);
+    WRITE_STR(p, sgr_c[AC_YELLOW]);
     p = write_uint3d(p, int_ms);
     *p++ = '_';
     p = write_uint3d(p, int_us);
     *p++ = '_';
     p = write_uint3d(p, int_ns);
-    WRITE_STR(p, sgr_c[RESET]);
+    WRITE_STR(p, sgr_c[AC_RESET]);
     *p++ = ']';
     *p = '\0';
 }
@@ -2623,7 +2636,7 @@ void log_open(GlobalContext *__G, LogCtx *log_ctx, size_t thread_id) {
     strnz__cpy(cmenu_user, p, MAXLEN - 1);
     if (ttyname_r(STDERR_FILENO, ttyname, sizeof(ttyname)) == 0)
         if (__G->f_logging && __G->disp_level_mask)
-            lf_log(ALL, _("Lf_Log started by user %s, thread %lu, on terminal '%s'"), cmenu_user, thread_id, ttyname);
+            lf_log(LL_ALL, _("Lf_Log started by user %s, thread %lu, on terminal '%s'"), cmenu_user, thread_id, ttyname);
     return;
 }
 /**
@@ -2661,18 +2674,18 @@ void rmet_write(GlobalContext *__G,
 }
 void log_write_disp(const ll_e level, GlobalContext *__G, LogCtx *log_ctx, const char *file,
                     const char *func, const int line, const char *fmt, ...) {
-    if (!(level == UNMASKABLE) && !(__G->disp_level_mask & ll_t[level].bits))
+    if (!(level == LL_UNMASKABLE) && !(__G->disp_level_mask & ll_t[level].bits))
         return;
     va_list args;
     va_start(args, fmt);
     switch (__G->disp_timestamp_style) {
-    case ZULU_TIME:
+    case TS_ZULU_TIME:
         iso8601_timestamp(log_ctx, false);
         break;
-    case LOCAL_TIME:
+    case TS_LOCAL_TIME:
         iso8601_timestamp(log_ctx, true);
         break;
-    case CODER_TIME:
+    case TS_CODER_TIME:
         coders_timestamp(log_ctx);
         break;
     case TIMESTAMP_STYLE_COUNT:
@@ -2686,7 +2699,7 @@ void log_write_disp(const ll_e level, GlobalContext *__G, LogCtx *log_ctx, const
     vssnprintf(log_record + len, sizeof(log_record) - len, fmt, args);
     len = strlen(log_record);
     log_record[len++] = '\n';
-    if ((level == UNMASKABLE) || __G->disp_level_mask & ll_t[level].bits) {
+    if ((level == LL_UNMASKABLE) || __G->disp_level_mask & ll_t[level].bits) {
         if (write(STDERR_FILENO, log_record, len) == -1)
             perror("Failed to write atomic error record");
         va_end(args);
@@ -2696,7 +2709,7 @@ void log_write_disp(const ll_e level, GlobalContext *__G, LogCtx *log_ctx, const
 
 void log_write_file(const ll_e level, GlobalContext *__G, LogCtx *log_ctx, const char *file,
                     const char *func, const int line, const char *fmt, ...) {
-    if (!(level == UNMASKABLE) && !(__G->file_level_mask & ll_t[level].bits))
+    if (!(level == LL_UNMASKABLE) && !(__G->file_level_mask & ll_t[level].bits))
         return;
 
     va_list args;
@@ -2719,13 +2732,13 @@ void log_write_file(const ll_e level, GlobalContext *__G, LogCtx *log_ctx, const
         log_open(__G, log_ctx, log_ctx->thread_id);
     }
     switch (__G->file_timestamp_style) {
-    case ZULU_TIME:
+    case TS_ZULU_TIME:
         iso8601_timestamp(log_ctx, false);
         break;
-    case LOCAL_TIME:
+    case TS_LOCAL_TIME:
         iso8601_timestamp(log_ctx, true);
         break;
-    case CODER_TIME:
+    case TS_CODER_TIME:
         coders_timestamp(log_ctx);
         break;
     case TIMESTAMP_STYLE_COUNT:
@@ -2769,12 +2782,12 @@ time_t parse_local_date_time(const char *s) {
     }
     return mktime(&tmv);
 }
-time_t parse_time_ago(char *s) {
+time_t parse_date_time_delta(char *str) {
     struct tm tmv;
     memset(&tmv, 0, sizeof tmv);
     tmv.tm_isdst = -1;
-    int y = 0, d = 0, h = 0, m = 0;
-    parse_time_string(s, &y, &d, &h, &m);
+    int y = 0, mo = 0, d = 0, h = 0, m = 0, s = 0;
+    parse_time_string(str, &y, &mo, &d, &h, &m, &s);
     time_t now = time(NULL);
     struct tm now_tm;
     tmv = *localtime_r(&now, &now_tm);
@@ -2784,18 +2797,20 @@ time_t parse_time_ago(char *s) {
     tmv.tm_min = now_tm.tm_min - m;
     return mktime(&tmv);
 }
-void parse_time_string(const char *time_str, int *years, int *days, int *hours, int *minutes) {
+void parse_time_string(const char *time_str, int *years, int *months, int *days, int *hours, int *minutes, int *seconds) {
     // Initialize the output variables to 0
     *years = 0;
+    *months = 0;
     *days = 0;
     *hours = 0;
     *minutes = 0;
+    *seconds = 0;
 
     // Define the regular expression pattern to match the time components
-    const char *pattern = "([0-9]+)y|([0-9]+)d|([0-9]+)h|([0-9]+)m";
+    const char *pattern = "([0-9]+)y|([0-9]*)mo|([0-9]+)d|([0-9]+)h|([0-9]+)m|([0-9]+s)";
 
     regex_t regex;
-    regmatch_t matches[5]; // We will have up to 4 matches (years , days, hours, minutes)
+    regmatch_t matches[7]; // We will have up to 6 matches (years , months, days, hours, minutes, seconds)
     // Compile the regular expression
     if (regcomp(&regex, pattern, REG_EXTENDED) != 0) {
         fprintf(stderr, "Could not compile regex\n");
@@ -2806,29 +2821,46 @@ void parse_time_string(const char *time_str, int *years, int *days, int *hours, 
     const char *p = time_str;
     while (regexec(&regex, p, 5, matches, 0) == 0) {
         // Check which component was matched and extract the value
+        // years
         if (matches[1].rm_so != -1) { // Years
             char year_str[10];
             strncpy(year_str, p + matches[1].rm_so, matches[1].rm_eo - matches[1].rm_so);
             year_str[matches[1].rm_eo - matches[1].rm_so] = '\0';
             *years = atoi(year_str);
         }
+        // months
         if (matches[2].rm_so != -1) { // Days
+            char month_str[10];
+            strncpy(month_str, p + matches[2].rm_so, matches[2].rm_eo - matches[2].rm_so);
+            month_str[matches[2].rm_eo - matches[2].rm_so] = '\0';
+            *months = atoi(month_str);
+        }
+        // days
+        if (matches[3].rm_so != -1) { // Days
             char day_str[10];
-            strncpy(day_str, p + matches[2].rm_so, matches[2].rm_eo - matches[2].rm_so);
-            day_str[matches[2].rm_eo - matches[2].rm_so] = '\0';
+            strncpy(day_str, p + matches[3].rm_so, matches[3].rm_eo - matches[3].rm_so);
+            day_str[matches[3].rm_eo - matches[3].rm_so] = '\0';
             *days = atoi(day_str);
         }
-        if (matches[3].rm_so != -1) { // Hours
+        // hours
+        if (matches[4].rm_so != -1) { // Hours
             char hour_str[10];
-            strncpy(hour_str, p + matches[3].rm_so, matches[3].rm_eo - matches[3].rm_so);
-            hour_str[matches[3].rm_eo - matches[3].rm_so] = '\0';
+            strncpy(hour_str, p + matches[4].rm_so, matches[4].rm_eo - matches[4].rm_so);
+            hour_str[matches[4].rm_eo - matches[4].rm_so] = '\0';
             *hours = atoi(hour_str);
         }
-        if (matches[4].rm_so != -1) { // Minutes
+        // minutes
+        if (matches[5].rm_so != -1) { // Minutes
             char minute_str[10];
-            strncpy(minute_str, p + matches[4].rm_so, matches[4].rm_eo - matches[4].rm_so);
-            minute_str[matches[4].rm_eo - matches[4].rm_so] = '\0';
+            strncpy(minute_str, p + matches[5].rm_so, matches[5].rm_eo - matches[5].rm_so);
+            minute_str[matches[5].rm_eo - matches[5].rm_so] = '\0';
             *minutes = atoi(minute_str);
+        }
+        if (matches[6].rm_so != -1) { // Minutes
+            char second_str[10];
+            strncpy(second_str, p + matches[6].rm_so, matches[6].rm_eo - matches[6].rm_so);
+            second_str[matches[6].rm_eo - matches[6].rm_so] = '\0';
+            *seconds = atoi(second_str);
         }
         // Move the pointer forward to continue searching for more matches
         p += matches[0].rm_eo;
@@ -2837,21 +2869,27 @@ void parse_time_string(const char *time_str, int *years, int *days, int *hours, 
     // Free the compiled regular expression
     regfree(&regex);
 }
-char *format_time_ago(time_t t, char *buf, size_t n) {
+char *format_date_time_delta(time_t t, char *buf, size_t n) {
     time_t now = time(NULL);
     double diff = difftime(now, t);
-    int years = (int)(diff / (365 * 24 * 60 * 60));
-    int days = (int)((diff - years * 365 * 24 * 60 * 60) / (24 * 60 * 60));
-    int hours = (int)((diff - years * 365 * 24 * 60 * 60 - days * 24 * 60 * 60) / (60 * 60));
-    int minutes = (int)((diff - years * 365 * 24 * 60 * 60 - days * 24 * 60 * 60 - hours * 60 * 60) / 60);
-    if (years > 0)
-        snprintf(buf, n, "%dy %dd %dh %dm ago", years, days, hours, minutes);
-    else if (days > 0)
-        snprintf(buf, n, "%dd %dh %dm ago", days, hours, minutes);
-    else if (hours > 0)
-        snprintf(buf, n, "%dh %dm ago", hours, minutes);
-    else
-        snprintf(buf, n, "%dm ago", minutes);
+    struct tm *tm_t = localtime(&t);
+    struct tm *tm_now = localtime(&now);
+    time_t diff_time = (time_t)diff;
+    struct tm *tm_diff = gmtime(&diff_time);
+    tm_diff->tm_year -= 70;
+    tm_diff->tm_mday -= 1;
+    if (tm_diff->tm_year > 0)
+        snprintf(buf, n, "%dy %dmo %dd %dh %dm %ds ago", tm_diff->tm_year, tm_diff->tm_mon, tm_diff->tm_mday, tm_diff->tm_hour, tm_diff->tm_min, tm_diff->tm_sec);
+    else if (tm_diff->tm_mon > 0)
+        snprintf(buf, n, "%dmo %dd %dh %dm %ds ago", tm_diff->tm_mon, tm_diff->tm_mday, tm_diff->tm_hour, tm_diff->tm_min, tm_diff->tm_sec);
+    else if (tm_diff->tm_mday > 0)
+        snprintf(buf, n, "%dd %dh %dm %ds ago", tm_diff->tm_mday, tm_diff->tm_hour, tm_diff->tm_min, tm_diff->tm_sec);
+    else if (tm_diff->tm_hour > 0)
+        snprintf(buf, n, "%dh %dm %ds ago", tm_diff->tm_hour, tm_diff->tm_min, tm_diff->tm_sec);
+    else if (tm_diff->tm_min > 0)
+        snprintf(buf, n, "%dm %ds ago", tm_diff->tm_min, tm_diff->tm_sec);
+    else if (tm_diff->tm_sec > 0)
+        snprintf(buf, n, "%ds ago", tm_diff->tm_sec);
     return buf;
 }
 
@@ -3570,4 +3608,34 @@ static inline bool is_simple_ext_rule(const char *key, const char **out_ext, siz
     *out_ext = p;
     *out_len = len;
     return true;
+}
+FileEvent get_file_event(char *arg) {
+    size_t len = strlen(arg);
+    int event = FE_MODIFY;
+    if (len > 0 && arg[len - 1] == 'B') {
+        arg[len - 1] = '\0';
+        return FE_BIRTH;
+    } else if (len > 0 && arg[len - 1] == 'A') {
+        arg[len - 1] = '\0';
+        return FE_ACCESS;
+    } else if (len > 0 && arg[len - 1] == 'C') {
+        arg[len - 1] = '\0';
+        return FE_CHANGE;
+    } else if (len > 0 && arg[len - 1] == 'M') {
+        arg[len - 1] = '\0';
+        return FE_MODIFY;
+    }
+    return FILE_EVENT_NONE;
+}
+int string_contains(char *arg, char *delim) {
+    char *s = arg;
+    char *d;
+    while (*s) {
+        d = delim;
+        while (*d)
+            if (*s == *d++)
+                return *s;
+        s++;
+    }
+    return *s;
 }

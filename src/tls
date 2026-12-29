@@ -1,1 +1,1 @@
-./lf -DY lf_test_dir
+./lf -b -2dA -DC

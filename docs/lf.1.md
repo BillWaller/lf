@@ -121,22 +121,56 @@ If the "o" argument to "H" is specified, it must be followed by a space
     may want to use only 16 threads, leaving 48 threads available for other
     processes. That's because there is a point of diminishing returns when using more threads, and the user may want to reserve threads for other processes. The user may also want to use the -T option to limit the number of threads when using lf in a pipeline, thus reserving threads for the downstream commands.
 
-# DATE-RANGES
+# A NOTE ON TIME
 
--a, --after      list files modified after the specified date-time
--A, --newer_than list files newer than the specified date-time delta
--b, --before     list files modified before the specified date-time delta
--B, --older_than list files older than the specified date-time delta
+Recent upgrades to lf have incorporated a very powerful, yet easy-to-use and intuitive methods for specifying date-time ranges and file event types. These options are new, but undergoing rigorous testing. If you encounter any problems, please report them to Bill Waller on GitHub or by email at billxwaller@gmail.com. 
 
-NOTE: For the purpose of this document, the term date-time will refer to a date, a
-time, or a date and time specified in standard ISO 8601 format:
+# EXPRESSING DATE-RANGES
 
-The date-time delta is the difference between the current time and the time to be used for comparison. The date-time delta is expressed as a number followed by a unit of time. The units of time are:
+A date-time is expressed in ISO 8601 format.
+
+Examples of date-time formats include:
+
+    YYYY-MM-DDTHH:MM:SS, YYYY-MM-DD, or HH:MM:SS
+
+A date-time delta is the difference between the current local time and the time to be used for comparison.
+
+The date-time delta is expressed as one or more numbers followed by a unit of time. The units of time are:
 
     y - years
+    mo - months
     d - days
     h - hours
     m - minutes
+    s - seconds
+
+Examples of date-time deltas include:
+
+    1y, 2mo, 3d, 4h, 5m, 6s
+
+Internally, the date-time delta is subtracted from the current local time according to the rules of the Gregorian calendar to determine the target date-time to be used for comparison. If you run lf with the -DC option (-D displays the output, and C displays the configuration settings), you will see that a date-time delta of 1mo is not equivalent to a date-time delta of 30d. Instead, it is calculated as the current date minus 1 month, which may be 28, 29, 30, or 31 days depending on the current month and year. Similarly, a date-time of 1y is calculated as the current date minus 1 year, which may be 365 or 366 days depending on the occurrence of leap years.
+
+# FILE EVENT TYPES
+
+File event types are expressed as a single letter immediately following the
+date-time or date-time delta. If no event type is specified, the date-time of the last file modification is used. The file event types are:
+
+    A - access time
+    B - birth time
+    C - change time
+    M - modification time
+
+Examples of file event types include:
+
+    2026-10-08T22:35:00A, 2026-10-08B, 22:35:00C
+
+# DATE-TIME OPTIONS
+
+-a, --after     (newer than) list files for which the specified event occurred
+                after the specified date-time or date-time delta.
+
+-b, --before     (older than) list files for which a specified event occurred
+                 before the specified date-time or date-time delta.
 
 A user may specify only the date, only the time, or both the date and time.
 
@@ -144,17 +178,17 @@ A user may specify only the date, only the time, or both the date and time.
 
 #   YYYY-MM-DDTHH:MM:SS, YYYY-MM-DD, or HH:MM:SS
 
-    lf -a 2026-10-08T22:35:00
+    lf -a 2026-10-08T22:35:00A
     lf -a 2026-10-08
-    lf -a 22:35:00
-
+    lf -a 22:35:00C
+    lf -a 2mo
     lf -A 1h30m
     lf -B 2y
 
 ```
 
 
-If the date-time is specified in ISO 8601 format, the date and time should be separated by the letter "T". The "-" is used to separate year, month, and day, and the ":" is used to separate hours, minutes, and seconds.
+NOTE: The date and time should be separated by the letter "T". The "-" is used to separate year, month, and day, and the ":" is used to separate hours, minutes, and seconds.
 
 AFTER and BEFORE options may be specified in any order. If both options are specified, lf will list files modified after the AFTER date-time and before the BEFORE date-time.
 It is an error to specify a BEFORE date-time that is earlier than the AFTER date-time.

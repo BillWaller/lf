@@ -143,10 +143,26 @@ extern "C" {
 #define REVERSE(str) "\033[7m" str "\033[0m"
 #define RESET(str) "\033[0m" str "\033[0m"
 #define CLEAR_SCREEN "\033[2J\033[H"
-
 #define ANSI_RESET "\033[0m"
+
+#define CHYRON_KEY_MAXLEN 64 /**< maximum length of the command text */
+
+#define FILE_EVENT(X) \
+    X(ACCESS)         \
+    X(BIRTH)          \
+    X(CHANGE)         \
+    X(MODIFY)
+#define AS_ENUM(NAME) FE_##NAME,
+typedef enum : uint16_t {
+    FILE_EVENT(AS_ENUM)
+        FILE_EVENT_NONE
+} FileEvent;
+#undef AS_ENUM
+
 #define AS_STRINGS(NAME) #NAME,
-#define AS_ENUM(NAME) NAME,
+[[maybe_unused]] static const char *file_event[] = {
+    FILE_EVENT(AS_STRINGS) "NONE"};
+
 #define LOG_LEVEL_LIST(X) \
     X(NONE)               \
     X(CONFIG)             \
@@ -164,7 +180,13 @@ extern "C" {
     X(SPIN_COUNT)         \
     X(STAGING)            \
     X(UNMASKABLE)
-typedef enum : uint16_t { LOG_LEVEL_LIST(AS_ENUM) LOG_LEVEL_COUNT } ll_e;
+#define AS_ENUM(NAME) LL_##NAME,
+typedef enum : uint16_t {
+    LOG_LEVEL_LIST(AS_ENUM)
+        LOG_LEVEL_COUNT
+} ll_e;
+#undef AS_ENUM
+
 typedef struct {
     char key;
     const char *name;
@@ -172,13 +194,18 @@ typedef struct {
     char SGR[64];
 } log_level;
 typedef uint16_t LogLevel;
+
 #define TIMESTAMP_STYLE(X) \
     X(LOCAL_TIME)          \
     X(ZULU_TIME)           \
     X(CODER_TIME)
+#define AS_ENUM(NAME) TS_##NAME,
 typedef enum {
-    TIMESTAMP_STYLE(AS_ENUM) TIMESTAMP_STYLE_COUNT
+    TIMESTAMP_STYLE(AS_ENUM)
+        TIMESTAMP_STYLE_COUNT
 } __attribute((packed)) tss_e;
+#undef AS_ENUM
+
 #define ANSI_COLOR_LIST(X) \
     X(BLACK)               \
     X(RED)                 \
@@ -199,9 +226,12 @@ typedef enum {
     X(ORANGE)              \
     X(BORANGE)             \
     X(RESET)
+#define AS_ENUM(NAME) AC_##NAME,
 typedef enum {
     ANSI_COLOR_LIST(AS_ENUM) ANSI_COLOR_COUNT
 } __attribute((packed)) sgr_t;
+#undef AS_ENUM
+
 #define MAX_TIMESTAMP_LEN 64
 typedef struct {
     long start_nsec;
@@ -332,6 +362,7 @@ enum symlink_mode {
     DT_REG:     00001000   8   LF_REG:     00010000  16     5
     DT_LNK:     00001010  10   LF_LNK:     00100000  32     6
     DT_SOCK:    00001100  12   LF_SOCK:    01000000  64     7
+
     DT_UNKNOWN: 00001110  14   LF_UNKNOWN: 10000000 128     8
 */
 #define F_NO_STDERR 1
@@ -587,6 +618,8 @@ typedef struct {
     long p_int_sec;
     time_t after;
     time_t before;
+    FileEvent after_event;
+    FileEvent before_event;
     uint32_t max_depth;
     int reg_flags;
     char base_path[MAX_PATH_LEN];
@@ -702,11 +735,12 @@ bool mpmc_dequeue(GlobalContext *__G, uint32_t *dequeue_pos);
 char *path_data_init(GlobalContext *__G, LogCtx *log_ctx);
 void path_data_destroy(GlobalContext *__G);
 size_t flush_ch(GlobalContext *__G, ThreadLocal *__tl);
+FileEvent get_file_event(char *arg);
 time_t parse_local_date_time(const char *s);
-time_t parse_time_ago(char *s);
-char *format_time_ago(time_t t, char *buf, size_t n);
+time_t parse_date_time_delta(char *s);
+char *format_date_time_delta(time_t t, char *buf, size_t n);
 char *format_local_timestamp(time_t t, char *buf, size_t n);
-void parse_time_string(const char *time_str, int *years, int *days, int *hours, int *minutes);
+void parse_time_string(const char *time_str, int *years, int *months, int *days, int *hours, int *minutes, int *seconds);
 bool expand_tilde(char *str, uint path_maxlen);
 char *rep_substring(const char *org_s, const char *tgt_s, const char *rep_s);
 size_t vssnprintf(char *buf, size_t buf_size, const char *format, va_list args);
@@ -739,6 +773,7 @@ void log_write_disp(const ll_e level, GlobalContext *__G, LogCtx *log_ctx, const
                     const char *func, const int line, const char *fmt, ...);
 void log_write_file(const ll_e level, GlobalContext *__G, LogCtx *log_ctx, const char *file,
                     const char *func, const int line, const char *fmt, ...);
+int string_contains(char *arg, char *delim);
 /**
  * @brief Macro for logging messages with a specified log level.
  *

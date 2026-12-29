@@ -1,1 +1,1 @@
-gdb -x cmds.gdb -q --args ./lf -B2d /home/bill/trash
+gdb -x cmds.gdb -q --args ./lf -B -2dA -DC /home/bill/trash
