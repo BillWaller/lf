@@ -123,11 +123,20 @@ If the "o" argument to "H" is specified, it must be followed by a space
 
 # DATE-RANGES
 
--a list files modified after the specified date-time
--b list files modified before the specified date-time
+-a, --after      list files modified after the specified date-time
+-A, --newer_than list files newer than the specified date-time delta
+-b, --before     list files modified before the specified date-time delta
+-B, --older_than list files older than the specified date-time delta
 
 NOTE: For the purpose of this document, the term date-time will refer to a date, a
 time, or a date and time specified in standard ISO 8601 format:
+
+The date-time delta is the difference between the current time and the time to be used for comparison. The date-time delta is expressed as a number followed by a unit of time. The units of time are:
+
+    y - years
+    d - days
+    h - hours
+    m - minutes
 
 A user may specify only the date, only the time, or both the date and time.
 
@@ -139,12 +148,13 @@ A user may specify only the date, only the time, or both the date and time.
     lf -a 2026-10-08
     lf -a 22:35:00
 
+    lf -A 1h30m
+    lf -B 2y
+
 ```
 
 
-If the date and time are specified, they should be separated by the letter "T".
-The "-" is used to separate year, month, and day, and the ":" is used to separate
-hours, minutes, and seconds.
+If the date-time is specified in ISO 8601 format, the date and time should be separated by the letter "T". The "-" is used to separate year, month, and day, and the ":" is used to separate hours, minutes, and seconds.
 
 AFTER and BEFORE options may be specified in any order. If both options are specified, lf will list files modified after the AFTER date-time and before the BEFORE date-time.
 It is an error to specify a BEFORE date-time that is earlier than the AFTER date-time.

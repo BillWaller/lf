@@ -201,8 +201,16 @@ static struct argp_option options[] = {
 
     {"after", 'a', _("time"), 0,
      GREEN("Last Modified after YYYY-MM-DDTHH:MM:SS"), 12},
+
     {"before", 'b', _("time"), 0,
      GREEN("Last Modified before YYYY-MM-DDTHH:MM:SS"), 13},
+
+    {"newer_than", 'A', _("time"), 0,
+     GREEN("newer than Nx, where N is the number and x is y for years, d for days, h for hours, and m for minutes"), 14},
+
+    {"older_than", 'B', _("time"), 0,
+     GREEN("Older than Nx, where N is the number and x is y for years, d for days, h for hours, and m for minutes"), 15},
+
     // 2-Selection criteria
     {_(""), 0, 0, OPTION_DOC | OPTION_NO_USAGE, _(""), 20},
     {"", 0, 0, OPTION_DOC | OPTION_NO_USAGE, ORANGE("SELECTION CRITERIA"), 21},
@@ -272,7 +280,16 @@ static error_t parse_opt(int key, char *arg, struct argp_state *state) {
         __G->after = parse_local_date_time(arg);
         if (__G->before != 0) {
             if (__G->after && __G->before && __G->before < __G->after) {
-                fprintf(stderr, _("-a time must be less than -b time.\n"));
+                fprintf(stderr, _("-a time must be before -b time.\n"));
+                __G->after = 0;
+            }
+        }
+        break;
+    case 'A':
+        __G->after = parse_time_ago(arg);
+        if (__G->before != 0) {
+            if (__G->after && __G->before && __G->before < __G->after) {
+                fprintf(stderr, _("-A time must be before -B time.\n"));
                 __G->after = 0;
             }
         }
@@ -281,7 +298,16 @@ static error_t parse_opt(int key, char *arg, struct argp_state *state) {
         __G->before = parse_local_date_time(arg);
         if (__G->after != 0) {
             if (__G->after && __G->before && __G->before < __G->after) {
-                fprintf(stderr, _("-b time must be greater than -a time.\n"));
+                fprintf(stderr, _("-b time must be after -a time.\n"));
+                __G->before = 0;
+            }
+        }
+        break;
+    case 'B':
+        __G->before = parse_time_ago(arg);
+        if (__G->after != 0) {
+            if (__G->after && __G->before && __G->before < __G->after) {
+                fprintf(stderr, _("-B time must be after -A time.\n"));
                 __G->before = 0;
             }
         }
@@ -982,14 +1008,18 @@ void debug_out(GlobalContext *__G, int argc, char **argv) {
         for (int ere_idx = 0; ere_idx < __G->ere_idx; ere_idx++)
             fprintf(stderr, "Exclude regex[%d]: %s\n", ere_idx, __G->ere[ere_idx]);
     if (__G->after) {
-        char buf[32];
-        format_local_timestamp(__G->after, buf, sizeof(buf));
-        fprintf(stderr, _("Modified after: %s\n"), buf);
+        char buf1[32];
+        char buf2[32];
+        format_local_timestamp(__G->after, buf1, sizeof(buf1));
+        format_time_ago(__G->after, buf2, sizeof(buf2));
+        fprintf(stderr, _("Modified after: %s - %s\n"), buf1, buf2);
     }
     if (__G->before) {
-        char buf[32];
-        format_local_timestamp(__G->before, buf, sizeof(buf));
-        fprintf(stderr, _("Modified before: %s\n"), buf);
+        char buf1[32];
+        char buf2[32];
+        format_local_timestamp(__G->before, buf1, sizeof(buf1));
+        format_time_ago(__G->before, buf2, sizeof(buf2));
+        fprintf(stderr, _("Modified before: %s - %s\n"), buf1, buf2);
     }
     if (__G->file_size_min) {
         const char *units[] = {"b", "Kb", "Mb", "Gb", "Tb", "Pb", "Eb"};
@@ -2259,18 +2289,16 @@ int print_file(GlobalContext *__G, ThreadLocal *__tl) {
             }
         }
         if (unlikely(__G->before)) { // Last file modification
-            if (!__tl->sb_cached && stat(__tl->path, __tl->sb) == 0) {
+            if (!__tl->sb_cached && stat(__tl->path, __tl->sb) == 0)
                 __tl->sb_cached = true;
-                if (__tl->sb->st_mtime >= __G->before)
-                    break;
-            }
+            if (__tl->sb->st_mtime >= __G->before)
+                break;
         }
         if (unlikely(__G->after)) { // Last file modification
-            if (!__tl->sb_cached && stat(__tl->path, __tl->sb) == 0) {
+            if (!__tl->sb_cached && stat(__tl->path, __tl->sb) == 0)
                 __tl->sb_cached = true;
-                if (__tl->sb->st_mtime <= __G->after)
-                    break;
-            }
+            if (__tl->sb->st_mtime <= __G->after)
+                break;
         }
         if (unlikely(__G->file_size_min)) {
             if (!__tl->sb_cached && stat(__tl->path, __tl->sb) == 0) {
@@ -2740,6 +2768,91 @@ time_t parse_local_date_time(const char *s) {
         }
     }
     return mktime(&tmv);
+}
+time_t parse_time_ago(char *s) {
+    struct tm tmv;
+    memset(&tmv, 0, sizeof tmv);
+    tmv.tm_isdst = -1;
+    int y = 0, d = 0, h = 0, m = 0;
+    parse_time_string(s, &y, &d, &h, &m);
+    time_t now = time(NULL);
+    struct tm now_tm;
+    tmv = *localtime_r(&now, &now_tm);
+    tmv.tm_year = now_tm.tm_year - y;
+    tmv.tm_mday = now_tm.tm_mday - d;
+    tmv.tm_hour = now_tm.tm_hour - h;
+    tmv.tm_min = now_tm.tm_min - m;
+    return mktime(&tmv);
+}
+void parse_time_string(const char *time_str, int *years, int *days, int *hours, int *minutes) {
+    // Initialize the output variables to 0
+    *years = 0;
+    *days = 0;
+    *hours = 0;
+    *minutes = 0;
+
+    // Define the regular expression pattern to match the time components
+    const char *pattern = "([0-9]+)y|([0-9]+)d|([0-9]+)h|([0-9]+)m";
+
+    regex_t regex;
+    regmatch_t matches[5]; // We will have up to 4 matches (years , days, hours, minutes)
+    // Compile the regular expression
+    if (regcomp(&regex, pattern, REG_EXTENDED) != 0) {
+        fprintf(stderr, "Could not compile regex\n");
+        return;
+    }
+
+    // Execute the regular expression on the input string
+    const char *p = time_str;
+    while (regexec(&regex, p, 5, matches, 0) == 0) {
+        // Check which component was matched and extract the value
+        if (matches[1].rm_so != -1) { // Years
+            char year_str[10];
+            strncpy(year_str, p + matches[1].rm_so, matches[1].rm_eo - matches[1].rm_so);
+            year_str[matches[1].rm_eo - matches[1].rm_so] = '\0';
+            *years = atoi(year_str);
+        }
+        if (matches[2].rm_so != -1) { // Days
+            char day_str[10];
+            strncpy(day_str, p + matches[2].rm_so, matches[2].rm_eo - matches[2].rm_so);
+            day_str[matches[2].rm_eo - matches[2].rm_so] = '\0';
+            *days = atoi(day_str);
+        }
+        if (matches[3].rm_so != -1) { // Hours
+            char hour_str[10];
+            strncpy(hour_str, p + matches[3].rm_so, matches[3].rm_eo - matches[3].rm_so);
+            hour_str[matches[3].rm_eo - matches[3].rm_so] = '\0';
+            *hours = atoi(hour_str);
+        }
+        if (matches[4].rm_so != -1) { // Minutes
+            char minute_str[10];
+            strncpy(minute_str, p + matches[4].rm_so, matches[4].rm_eo - matches[4].rm_so);
+            minute_str[matches[4].rm_eo - matches[4].rm_so] = '\0';
+            *minutes = atoi(minute_str);
+        }
+        // Move the pointer forward to continue searching for more matches
+        p += matches[0].rm_eo;
+    }
+
+    // Free the compiled regular expression
+    regfree(&regex);
+}
+char *format_time_ago(time_t t, char *buf, size_t n) {
+    time_t now = time(NULL);
+    double diff = difftime(now, t);
+    int years = (int)(diff / (365 * 24 * 60 * 60));
+    int days = (int)((diff - years * 365 * 24 * 60 * 60) / (24 * 60 * 60));
+    int hours = (int)((diff - years * 365 * 24 * 60 * 60 - days * 24 * 60 * 60) / (60 * 60));
+    int minutes = (int)((diff - years * 365 * 24 * 60 * 60 - days * 24 * 60 * 60 - hours * 60 * 60) / 60);
+    if (years > 0)
+        snprintf(buf, n, "%dy %dd %dh %dm ago", years, days, hours, minutes);
+    else if (days > 0)
+        snprintf(buf, n, "%dd %dh %dm ago", days, hours, minutes);
+    else if (hours > 0)
+        snprintf(buf, n, "%dh %dm ago", hours, minutes);
+    else
+        snprintf(buf, n, "%dm ago", minutes);
+    return buf;
 }
 
 /**
