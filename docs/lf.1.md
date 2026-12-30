@@ -164,6 +164,8 @@ Examples of file event types include:
 
     2026-10-08T22:35:00A, 2026-10-08B, 22:35:00C
 
+NOTE ABOUT BIRTH DATE: Birth date is not supported on some file system. Reading the find manual page, "If you try to use the birth time of a reference file, and the birth time cannot be determined, a fatal error message results." That may be an abundance of caution by the find developers to avoid an apparent, but flawed deterministic result. In other words, "If we aren't sure about the entire body of information, we will abandon any attempt to present it." While the find developers are extremely competent and as wise as they are, I feel compelled to point out that there are situations in which birth time of files for which it is available, can be useful. Aborting the program upon encountering an error, deprives the user of whatever potentially useful information that might still be gleaned is like throwing the baby out with the bath water, so to speak. Accordingly, we decided let lf run, exclude the files that don't support birth time, and issue error messages to standard output informing the user of files with deficient or defective metadata. We decided to give our users the information we can gather, along with specific notifications when the information is not available.
+
 # DATE-TIME OPTIONS
 
 -a, --after     (newer than) list files for which the specified event occurred
@@ -319,14 +321,14 @@ may be more intuitive to specify multiple regular expressions with multiple -r o
     for which matching files will be listed in the results. By default, lf
     lists all files that match the other criteria specified by the options.
     If you specify a regular expression, only files that match the regular
-    expression will be listed. A regular expression may be specified
-    as the second non-option positional argument on the command line or
-    as an argument to the -r option.
+    expression will be listed.
 
 -e, --ere=Regular expression to exclude from search
 
     The regular expression should be a properly formatted regular expression
     for which matching files will be excluded from the results.
+    
+ By default, lf lists all files that match the other criteria specified by the options. If you specify an exclude regular expression, lf omits any files that match the specified regular expression.
 
 # OUTPUT
 
