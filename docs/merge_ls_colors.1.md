@@ -112,7 +112,7 @@ view -L50 -C40 C-Menu/src/work/colors.txt
 
 This script will overwrite \~/.ls_colors with the merged contents of \~/.ls_colors and \~/.my_ls_colors. Absolutely no attempt is made to preserve the original contents of \~/.ls_colors or validate the contents of the resulting \~/.ls_colors. Use at your own risk.
 
-## TO MERGE INTO LS COLORS
+# TO MERGE INTO LS COLORS
 
 To merge your custom ~/.my_ls_colors with the color codes from the dircolors command or \~/.ls_colors, run the following command:
 
