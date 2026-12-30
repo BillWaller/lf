@@ -557,7 +557,9 @@ typedef struct {
     size_t dir_code_len;
     bool f_colors;
     struct stat *sb;
+    struct statx *stx;
     bool sb_cached;
+    bool stx_cached;
     unsigned char effective_type;
     char *dir_buf;
     LogCtx log_ctx;

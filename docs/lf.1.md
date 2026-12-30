@@ -127,15 +127,15 @@ Recent upgrades to lf have incorporated a very powerful, yet easy-to-use and int
 
 # EXPRESSING DATE-RANGES
 
-A date-time is expressed in ISO 8601 format.
+A date-time argument is expressed in ISO 8601 format.
 
 Examples of date-time formats include:
 
     YYYY-MM-DDTHH:MM:SS, YYYY-MM-DD, or HH:MM:SS
 
-A date-time delta is the difference between the current local time and the time to be used for comparison.
+A date-time delta, the difference between the current local time and the time to be used for comparison, is expressed as one or more numbers followed by a unit of time. 
 
-The date-time delta is expressed as one or more numbers followed by a unit of time. The units of time are:
+The units of time are:
 
     y - years
     mo - months

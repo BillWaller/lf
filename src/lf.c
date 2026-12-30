@@ -1975,6 +1975,8 @@ static inline void release_directory_chain(GlobalContext *__G, uint32_t q_pos) {
 void *finder(GlobalContext *__G, ThreadLocal *__tl) {
     long nread;
     struct stat sb;
+    struct stat stx = {0};
+    int statx_flags = AT_SYMLINK_NOFOLLOW | AT_STATX_DONT_SYNC;
     __tl->sb = &sb;
     struct linux_dirent64 *entry;
     dev_t actual_dev = 0, effective_dev = 0;
@@ -2039,6 +2041,7 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
                 rc = fstatat(__tl->dir_fd, entry->d_name,
                              __tl->sb,
                              AT_SYMLINK_NOFOLLOW);
+
                 if (rc == -1) {
                     atomic_fetch_add(&__G->error_count, 1);
                     lf_log(LL_BADLINK, "LSTAT_FAIL,%s/%s,%s", __tl->path, entry->d_name,
@@ -2234,6 +2237,7 @@ void build_path(ThreadLocal *__tl, char *file_name) {
  */
 int print_file(GlobalContext *__G, ThreadLocal *__tl) {
     TerminationStatus regex_status = TS_SUCCESS;
+    LogCtx *log_ctx = &__tl->log_ctx;
     while (1) {
         if (unlikely(__G->suppress_types & lf_type_mask[__tl->effective_type]))
             break;
@@ -2290,28 +2294,66 @@ int print_file(GlobalContext *__G, ThreadLocal *__tl) {
             }
         }
         if (unlikely(__G->before)) {
-            if (!__tl->sb_cached && stat(__tl->path, __tl->sb) == 0)
-                __tl->sb_cached = true;
-            if (__G->before_event == 'A') {
-                if (__tl->sb->st_atime >= __G->before)
+            int flags = AT_SYMLINK_NOFOLLOW | AT_STATX_DONT_SYNC;
+            if (!__tl->stx_cached && statx(__tl->dir_fd, __tl->d_name, flags, STATX_BTIME | STATX_ATIME | STATX_CTIME | STATX_MTIME,
+                                           __tl->stx) != 0) {
+                atomic_fetch_add(&__G->error_count, 1);
+                if (__G->f_logging) {
+                    lf_log(LL_ERROR, "STATX_FAIL,%s/%s,%s", __tl->path, __tl->d_name, strerror(errno));
                     break;
-            } else if (__G->before_event == 'C') {
-                if (__tl->sb->st_ctime >= __G->before)
+                }
+            } else {
+                __tl->stx_cached = true;
+                if (__G->before_event == 'A') {
+                    if (__tl->stx->stx_atime.tv_sec >= __G->before)
+                        break;
+                }
+                if (__G->before_event == 'B') {
+                    if ((__tl->stx->stx_mask & STATX_BTIME) == 0) {
+                        atomic_fetch_add(&__G->error_count, 1);
+                        if (__G->f_logging)
+                            lf_log(LL_ERROR, "STATX_BTIME_NOT_SUPPORTED,%s/%s", __tl->path, __tl->d_name);
+                        break;
+                    }
+                    if (__tl->stx->stx_btime.tv_sec >= __G->before)
+                        break;
+                } else if (__G->before_event == 'C') {
+                    if (__tl->stx->stx_ctime.tv_sec >= __G->before)
+                        break;
+                } else if (__tl->stx->stx_mtime.tv_sec >= __G->before)
                     break;
-            } else if (__tl->sb->st_mtime >= __G->before)
-                break;
+            }
         }
         if (unlikely(__G->after)) {
-            if (!__tl->sb_cached && stat(__tl->path, __tl->sb) == 0)
-                __tl->sb_cached = true;
-            if (__G->after_event == 'A') {
-                if (__tl->sb->st_atime >= __G->after)
+            int flags = AT_SYMLINK_NOFOLLOW | AT_STATX_DONT_SYNC;
+            if (!__tl->stx_cached && statx(__tl->dir_fd, __tl->d_name, flags, STATX_BTIME | STATX_ATIME | STATX_CTIME | STATX_MTIME,
+                                           __tl->stx) != 0) {
+                atomic_fetch_add(&__G->error_count, 1);
+                if (__G->f_logging) {
+                    lf_log(LL_ERROR, "STATX_FAIL,%s/%s,%s", __tl->path, __tl->d_name, strerror(errno));
                     break;
-            } else if (__G->after_event == 'C') {
-                if (__tl->sb->st_ctime >= __G->after)
+                }
+            } else {
+                __tl->stx_cached = true;
+                if (__G->after_event == 'A') {
+                    if (__tl->stx->stx_atime.tv_sec <= __G->after)
+                        break;
+                }
+                if (__G->after_event == 'B') {
+                    if ((__tl->stx->stx_mask & STATX_BTIME) == 0) {
+                        atomic_fetch_add(&__G->error_count, 1);
+                        if (__G->f_logging)
+                            lf_log(LL_ERROR, "STATX_BTIME_NOT_SUPPORTED,%s/%s", __tl->path, __tl->d_name);
+                        break;
+                    }
+                    if (__tl->stx->stx_btime.tv_sec <= __G->after)
+                        break;
+                } else if (__G->after_event == 'C') {
+                    if (__tl->stx->stx_ctime.tv_sec <= __G->after)
+                        break;
+                } else if (__tl->stx->stx_mtime.tv_sec <= __G->after)
                     break;
-            } else if (__tl->sb->st_mtime <= __G->after)
-                break;
+            }
         }
         if (unlikely(__G->file_size_min)) {
             if (!__tl->sb_cached && stat(__tl->path, __tl->sb) == 0) {
@@ -2757,7 +2799,17 @@ void log_write_file(const ll_e level, GlobalContext *__G, LogCtx *log_ctx, const
             perror("Failed to write atomic log record");
     }
 }
-
+/**
+ * @brief Parse a local date-time string into a time_t value.
+ *
+ * This function attempts to parse a date-time string in various formats
+ * (full date-time, time only, or date only) and converts it into a time_t
+ * value representing the corresponding local time. If parsing fails,
+ * it returns false.
+ *
+ * @param s The input date-time string to be parsed.
+ * @return The corresponding time_t value if parsing is successful; false otherwise.
+ */
 time_t parse_local_date_time(const char *s) {
     struct tm tmv;
     memset(&tmv, 0, sizeof tmv);
@@ -2782,6 +2834,16 @@ time_t parse_local_date_time(const char *s) {
     }
     return mktime(&tmv);
 }
+/**
+ * @brief Parse a date-time delta string into a time_t value.
+ *
+ * This function parses a date-time delta string (e.g., "1y2mo3d4h5m6s") and
+ * calculates the corresponding time_t value by subtracting the specified
+ * delta from the current local time. It returns the resulting time_t value.
+ *
+ * @param str The input date-time delta string to be parsed.
+ * @return The corresponding time_t value after applying the delta.
+ */
 time_t parse_date_time_delta(char *str) {
     struct tm tmv;
     memset(&tmv, 0, sizeof tmv);
@@ -2797,6 +2859,22 @@ time_t parse_date_time_delta(char *str) {
     tmv.tm_min = now_tm.tm_min - m;
     return mktime(&tmv);
 }
+/**
+ * @brief Parse a time string into its components.
+ *
+ * This function takes a time string (e.g., "1y2mo3d4h5m6s") and extracts
+ * the individual components (years, months, days, hours, minutes, seconds).
+ * It uses regular expressions to match and extract the values for each
+ * component. The extracted values are stored in the provided output variables.
+ *
+ * @param time_str The input time string to be parsed.
+ * @param years Pointer to an integer where the number of years will be stored.
+ * @param months Pointer to an integer where the number of months will be stored.
+ * @param days Pointer to an integer where the number of days will be stored.
+ * @param hours Pointer to an integer where the number of hours will be stored.
+ * @param minutes Pointer to an integer where the number of minutes will be stored.
+ * @param seconds Pointer to an integer where the number of seconds will be stored.
+ */
 void parse_time_string(const char *time_str, int *years, int *months, int *days, int *hours, int *minutes, int *seconds) {
     // Initialize the output variables to 0
     *years = 0;
@@ -2816,10 +2894,9 @@ void parse_time_string(const char *time_str, int *years, int *months, int *days,
         fprintf(stderr, "Could not compile regex\n");
         return;
     }
-
     // Execute the regular expression on the input string
     const char *p = time_str;
-    while (regexec(&regex, p, 5, matches, 0) == 0) {
+    while (regexec(&regex, p, 6, matches, 0) == 0) {
         // Check which component was matched and extract the value
         // years
         if (matches[1].rm_so != -1) { // Years
@@ -2856,6 +2933,7 @@ void parse_time_string(const char *time_str, int *years, int *months, int *days,
             minute_str[matches[5].rm_eo - matches[5].rm_so] = '\0';
             *minutes = atoi(minute_str);
         }
+        // seconds
         if (matches[6].rm_so != -1) { // Minutes
             char second_str[10];
             strncpy(second_str, p + matches[6].rm_so, matches[6].rm_eo - matches[6].rm_so);
@@ -2869,6 +2947,20 @@ void parse_time_string(const char *time_str, int *years, int *months, int *days,
     // Free the compiled regular expression
     regfree(&regex);
 }
+/**
+ * @brief Format a time difference into a human-readable string.
+ *
+ * This function takes a time_t value representing a past timestamp and calculates
+ * the difference between the current time and that timestamp. It formats the
+ * difference into a human-readable string indicating how long ago the event
+ * occurred (e.g., "2y 3mo 5d 4h 30m 20s ago"). The formatted string is stored in
+ * the provided buffer.
+ *
+ * @param t The past timestamp to calculate the difference from.
+ * @param buf The buffer where the formatted string will be stored.
+ * @param n The size of the buffer `buf`.
+ * @return A pointer to the buffer containing the formatted string.
+ */
 char *format_date_time_delta(time_t t, char *buf, size_t n) {
     time_t now = time(NULL);
     double diff = difftime(now, t);
