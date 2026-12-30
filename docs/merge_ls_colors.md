@@ -101,3 +101,11 @@ source ~/.ls_colors
 *.zig=00;33
 *.zip=4;38;5;203
 ```
+
+```
+C-Menu - A User Interface Toolkit
+Copyright © Bill Waller 2025, 2026
+MIT License
+billxwaller@gmail.com
+7t5x0xbwlf
+```

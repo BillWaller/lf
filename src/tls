@@ -1,1 +1,4 @@
-./lf -b -2dB -DC
+after="2026-12-23T08:16:57"
+before="2026-12-26T08:16:57"
+directory=/home/bill/trash
+./lf -H -L $directory -a $after -b $before -DC

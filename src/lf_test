@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# lf_test_before_after
+# lf - test dates by comparing with other file finders
+# lf - A lightning fast, lock-free, multi-threaded file finder for linux
+# Copyright © Bill Waller 2025, 2026
+# MIT License
+# billxwaller@gmail.com
+# 7t5v3xbwlf
+
+after="2026-12-23T08:16:57"
+before="2026-12-26T08:16:57"
+directory=/home/bill/trash
+./lf -H -L $directory -a $after -b $before -DC
+fd . -H -L -I --changed-after $after \
+    --changed-before $before $directory | sort >fd.out
+expected=$(fd . -H -L -I --changed-after $after \
+    --changed-before $before $directory | wc -l)
+./lf -H -L $directory -a $after -b $before | sort >lf.out
+found=$(./lf -H -L $directory -a $after -b $before | wc -l)
+echo directory=$directory
+echo after=$after
+echo before=$before
+echo expected=$expected
+echo found=$found

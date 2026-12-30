@@ -1975,8 +1975,6 @@ static inline void release_directory_chain(GlobalContext *__G, uint32_t q_pos) {
 void *finder(GlobalContext *__G, ThreadLocal *__tl) {
     long nread;
     struct stat sb;
-    struct stat stx = {0};
-    int statx_flags = AT_SYMLINK_NOFOLLOW | AT_STATX_DONT_SYNC;
     __tl->sb = &sb;
     struct linux_dirent64 *entry;
     dev_t actual_dev = 0, effective_dev = 0;
@@ -2023,6 +2021,7 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
             __tl->d_name_len = strlen(entry->d_name);
             __tl->effective_type = actual_type;
             __tl->sb_cached = false;
+            __tl->stx_cached = false;
             if (unlikely(actual_type == DT_DIR)) {
                 if (unlikely(entry->d_name[0] == '.')) {
                     if (entry->d_name[1] == '\0')
@@ -2295,63 +2294,105 @@ int print_file(GlobalContext *__G, ThreadLocal *__tl) {
         }
         if (unlikely(__G->before)) {
             int flags = AT_SYMLINK_NOFOLLOW | AT_STATX_DONT_SYNC;
-            if (!__tl->stx_cached && statx(__tl->dir_fd, __tl->d_name, flags, STATX_BTIME | STATX_ATIME | STATX_CTIME | STATX_MTIME,
-                                           __tl->stx) != 0) {
-                atomic_fetch_add(&__G->error_count, 1);
-                if (__G->f_logging) {
-                    lf_log(LL_ERROR, "STATX_FAIL,%s/%s,%s", __tl->path, __tl->d_name, strerror(errno));
-                    break;
-                }
-            } else {
-                __tl->stx_cached = true;
-                if (__G->before_event == 'A') {
-                    if (__tl->stx->stx_atime.tv_sec >= __G->before)
-                        break;
-                }
-                if (__G->before_event == 'B') {
-                    if ((__tl->stx->stx_mask & STATX_BTIME) == 0) {
-                        atomic_fetch_add(&__G->error_count, 1);
-                        if (__G->f_logging)
-                            lf_log(LL_ERROR, "STATX_BTIME_NOT_SUPPORTED,%s/%s", __tl->path, __tl->d_name);
+            if (!__tl->stx_cached) {
+                struct statx stx;
+                __tl->stx = &stx;
+                if (statx(0, __tl->path, flags, STATX_BTIME | STATX_ATIME | STATX_CTIME | STATX_MTIME,
+                          __tl->stx) == -1) {
+                    atomic_fetch_add(&__G->error_count, 1);
+                    if (__G->f_logging) {
+                        lf_log(LL_ERROR, "STATX_FAIL,%s,%s", __tl->path, strerror(errno));
                         break;
                     }
-                    if (__tl->stx->stx_btime.tv_sec >= __G->before)
-                        break;
-                } else if (__G->before_event == 'C') {
-                    if (__tl->stx->stx_ctime.tv_sec >= __G->before)
-                        break;
-                } else if (__tl->stx->stx_mtime.tv_sec >= __G->before)
+                } else {
+                    __tl->stx_cached = true;
+                }
+            }
+#ifdef DEBUG_TIME
+            char before_str[128];
+            format_dbg_time(__G->before, __G->before_event, before_str);
+#endif
+            if (__G->before_event == FE_ACCESS) {
+                if (__tl->stx->stx_atime.tv_sec >= __G->before)
+                    break;
+            }
+            if (__G->before_event == FE_BIRTH) {
+                if ((__tl->stx->stx_mask & STATX_BTIME) == 0) {
+                    atomic_fetch_add(&__G->error_count, 1);
+                    if (__G->f_logging)
+                        lf_log(LL_ERROR, "STATX_BTIME_NOT_SUPPORTED,%s/%s", __tl->path, __tl->d_name);
+                    break;
+                }
+                if (__tl->stx->stx_btime.tv_sec >= __G->before)
+                    break;
+            } else if (__G->before_event == FE_CHANGE) {
+                if (__tl->stx->stx_ctime.tv_sec >= __G->before)
+                    break;
+            } else if (__G->before_event == FE_MODIFY) {
+#ifdef DEBUG_TIME
+                char file_time_str[128];
+                format_dbg_time(__tl->stx->stx_mtime.tv_sec, FE_MODIFY, file_time_str);
+                char debug_comp_str[128];
+                char *d = debug_comp_str;
+                ssnprintf(debug_comp_str, 128, "f %ld %s b %ld %s",
+                          __tl->stx->stx_mtime.tv_sec,
+                          ">=",
+                          __G->before,
+                          __tl->stx->stx_mtime.tv_sec >= __G->before ? "NOT BEFORE" : "BEFORE");
+#endif
+                if (__tl->stx->stx_mtime.tv_sec >= __G->before)
                     break;
             }
         }
         if (unlikely(__G->after)) {
             int flags = AT_SYMLINK_NOFOLLOW | AT_STATX_DONT_SYNC;
-            if (!__tl->stx_cached && statx(__tl->dir_fd, __tl->d_name, flags, STATX_BTIME | STATX_ATIME | STATX_CTIME | STATX_MTIME,
-                                           __tl->stx) != 0) {
-                atomic_fetch_add(&__G->error_count, 1);
-                if (__G->f_logging) {
-                    lf_log(LL_ERROR, "STATX_FAIL,%s/%s,%s", __tl->path, __tl->d_name, strerror(errno));
-                    break;
-                }
-            } else {
-                __tl->stx_cached = true;
-                if (__G->after_event == 'A') {
-                    if (__tl->stx->stx_atime.tv_sec <= __G->after)
-                        break;
-                }
-                if (__G->after_event == 'B') {
-                    if ((__tl->stx->stx_mask & STATX_BTIME) == 0) {
-                        atomic_fetch_add(&__G->error_count, 1);
-                        if (__G->f_logging)
-                            lf_log(LL_ERROR, "STATX_BTIME_NOT_SUPPORTED,%s/%s", __tl->path, __tl->d_name);
+            if (!__tl->stx_cached) {
+                struct statx stx;
+                __tl->stx = &stx;
+                if (statx(0, __tl->path, flags, STATX_BTIME | STATX_ATIME | STATX_CTIME | STATX_MTIME,
+                          __tl->stx) == -1) {
+                    atomic_fetch_add(&__G->error_count, 1);
+                    if (__G->f_logging) {
+                        lf_log(LL_ERROR, "STATX_FAIL,%s,%s", __tl->path, strerror(errno));
                         break;
                     }
-                    if (__tl->stx->stx_btime.tv_sec <= __G->after)
-                        break;
-                } else if (__G->after_event == 'C') {
-                    if (__tl->stx->stx_ctime.tv_sec <= __G->after)
-                        break;
-                } else if (__tl->stx->stx_mtime.tv_sec <= __G->after)
+                } else {
+                    __tl->stx_cached = true;
+                }
+            }
+#ifdef DEBUG_TIME
+            char after_str[128];
+            format_dbg_time(__G->after, __G->after_event, after_str);
+#endif
+            if (__G->after_event == FE_ACCESS) {
+                if (__tl->stx->stx_atime.tv_sec >= __G->after)
+                    break;
+            }
+            if (__G->after_event == FE_BIRTH) {
+                if ((__tl->stx->stx_mask & STATX_BTIME) == 0) {
+                    atomic_fetch_add(&__G->error_count, 1);
+                    if (__G->f_logging)
+                        lf_log(LL_ERROR, "STATX_BTIME_NOT_SUPPORTED,%s", __tl->path);
+                    break;
+                }
+                if (__tl->stx->stx_btime.tv_sec <= __G->after)
+                    break;
+            } else if (__G->after_event == FE_CHANGE) {
+                if (__tl->stx->stx_ctime.tv_sec <= __G->after)
+                    break;
+            } else if (__G->after_event == FE_MODIFY) {
+#ifdef DEBUG_TIME
+                char file_time_str[128];
+                format_dbg_time(__tl->stx->stx_mtime.tv_sec, FE_MODIFY, file_time_str);
+                char debug_comp_str[128];
+                char *d = debug_comp_str;
+                ssnprintf(debug_comp_str, 128, "f %ld %s a %ld %s",
+                          __tl->stx->stx_mtime.tv_sec,
+                          "<=",
+                          __G->after,
+                          __tl->stx->stx_mtime.tv_sec <= __G->after ? "NOT AFTER" : "AFTER");
+#endif
+                if (__tl->stx->stx_mtime.tv_sec <= __G->after)
                     break;
             }
         }
@@ -2382,6 +2423,15 @@ int print_file(GlobalContext *__G, ThreadLocal *__tl) {
         break;
     }
     return true;
+}
+
+void format_dbg_time(time_t time, FileEvent event, char *dbg_str) {
+    char buf1[32];
+    char buf2[32];
+    format_local_timestamp(time, buf1, sizeof(buf1));
+    format_date_time_delta(time, buf2, sizeof(buf2));
+    char *file_event_type[] = {"access", "birth", "change", "modify"};
+    ssnprintf(dbg_str, 128, "%s: %s %s %ld", file_event_type[event], buf1, buf2, time);
 }
 /**
  * @brief Generate an ISO 8601 timestamp and store it in the log context.
@@ -2844,12 +2894,12 @@ time_t parse_local_date_time(const char *s) {
  * @param str The input date-time delta string to be parsed.
  * @return The corresponding time_t value after applying the delta.
  */
-time_t parse_date_time_delta(char *str) {
+time_t parse_date_time_delta(char *arg) {
     struct tm tmv;
     memset(&tmv, 0, sizeof tmv);
     tmv.tm_isdst = -1;
     int y = 0, mo = 0, d = 0, h = 0, m = 0, s = 0;
-    parse_time_string(str, &y, &mo, &d, &h, &m, &s);
+    parse_time_string(arg, &y, &mo, &d, &h, &m, &s);
     time_t now = time(NULL);
     struct tm now_tm;
     tmv = *localtime_r(&now, &now_tm);
@@ -3717,7 +3767,7 @@ FileEvent get_file_event(char *arg) {
         arg[len - 1] = '\0';
         return FE_MODIFY;
     }
-    return FILE_EVENT_NONE;
+    return FE_MODIFY;
 }
 int string_contains(char *arg, char *delim) {
     char *s = arg;

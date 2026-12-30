@@ -742,6 +742,7 @@ time_t parse_local_date_time(const char *s);
 time_t parse_date_time_delta(char *s);
 char *format_date_time_delta(time_t t, char *buf, size_t n);
 char *format_local_timestamp(time_t t, char *buf, size_t n);
+void format_dbg_time(time_t time, FileEvent event, char *dbg_str);
 void parse_time_string(const char *time_str, int *years, int *months, int *days, int *hours, int *minutes, int *seconds);
 bool expand_tilde(char *str, uint path_maxlen);
 char *rep_substring(const char *org_s, const char *tgt_s, const char *rep_s);
