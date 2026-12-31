@@ -6,9 +6,19 @@
 # MIT License
 # billxwaller@gmail.com
 # 7t5v3xbwlf
-
-directory="/home/bill"
-
+#
+# If a directory is not specified, the current user's home directory is used.
+#
+directory=~/
+if [ "$#" -gt 0 ]; then
+    if [ -d "$1" ]; then
+        directory="$1"
+    else
+        echo "$1 is not a directory"
+        echo usage: benchlf [directory]
+        exit 1
+    fi
+fi
 a[0]="/usr/bin/find -O3 $directory"
 a[1]="./lf -F -H -CN -T15 $directory"
 a[2]="/usr/bin/fd . -H -I $directory"

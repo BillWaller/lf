@@ -155,10 +155,9 @@ extern "C" {
 #define AS_ENUM(NAME) FE_##NAME,
 typedef enum : uint16_t {
     FILE_EVENT(AS_ENUM)
-        FILE_EVENT_NONE
+        FE_NONE
 } FileEvent;
 #undef AS_ENUM
-
 #define AS_STRINGS(NAME) #NAME,
 [[maybe_unused]] static const char *file_event[] = {
     FILE_EVENT(AS_STRINGS) "NONE"};
@@ -174,17 +173,16 @@ typedef enum : uint16_t {
     X(ENQUEUE)            \
     X(DEQUEUE)            \
     X(ALL)                \
-    X(THREADS)            \
-    X(COUNT_ERRORS)       \
     X(ONLY_ERRORS)        \
+    X(THREADS)            \
     X(SPIN_COUNT)         \
     X(STAGING)            \
     X(UNMASKABLE)
 #define AS_ENUM(NAME) LL_##NAME,
 typedef enum : uint16_t {
     LOG_LEVEL_LIST(AS_ENUM)
-        LOG_LEVEL_COUNT
-} ll_e;
+        LL_COUNT
+} LogLevel;
 #undef AS_ENUM
 
 typedef struct {
@@ -192,8 +190,7 @@ typedef struct {
     const char *name;
     uint16_t bits;
     char SGR[64];
-} log_level;
-typedef uint16_t LogLevel;
+} LogLevelMeta;
 
 #define TIMESTAMP_STYLE(X) \
     X(LOCAL_TIME)          \
@@ -202,7 +199,7 @@ typedef uint16_t LogLevel;
 #define AS_ENUM(NAME) TS_##NAME,
 typedef enum {
     TIMESTAMP_STYLE(AS_ENUM)
-        TIMESTAMP_STYLE_COUNT
+        TS_COUNT
 } __attribute((packed)) tss_e;
 #undef AS_ENUM
 
@@ -660,8 +657,8 @@ typedef struct {
     bool badlink_check;
     int disp_timestamp_style;
     int file_timestamp_style;
-    ll_e disp_level_mask;
-    ll_e file_level_mask;
+    LogLevel disp_level_mask;
+    LogLevel file_level_mask;
     bool only_errors;
     bool count_errors;
     bool count;
@@ -770,11 +767,11 @@ static inline bool is_simple_ext_rule(const char *key, const char **out_ext, siz
 void log_open(GlobalContext *__G, LogCtx *log_ctx, size_t thread_id);
 void log_close(LogCtx *log_ctx);
 ATTR_FORMAT(printf, 7, 8)
-void log_write(const ll_e level, GlobalContext *__G, LogCtx *log_ctx, const char *file,
+void log_write(const LogLevel level, GlobalContext *__G, LogCtx *log_ctx, const char *file,
                const char *func, const int line, const char *fmt, ...);
-void log_write_disp(const ll_e level, GlobalContext *__G, LogCtx *log_ctx, const char *file,
+void log_write_disp(const LogLevel level, GlobalContext *__G, LogCtx *log_ctx, const char *file,
                     const char *func, const int line, const char *fmt, ...);
-void log_write_file(const ll_e level, GlobalContext *__G, LogCtx *log_ctx, const char *file,
+void log_write_file(const LogLevel level, GlobalContext *__G, LogCtx *log_ctx, const char *file,
                     const char *func, const int line, const char *fmt, ...);
 int string_contains(char *arg, char *delim);
 /**
@@ -791,11 +788,11 @@ int string_contains(char *arg, char *delim);
  */
 #define lf_log(level, fmt, ...)                                     \
     {                                                               \
-        if (__G->disp_level_mask & ll_t[level].bits) {              \
+        if (__G->disp_level_mask & log_level_meta[level].bits) {    \
             log_write_disp(level, __G, log_ctx, __FILE__, __func__, \
                            __LINE__, fmt, ##__VA_ARGS__);           \
         }                                                           \
-        if (__G->file_level_mask & ll_t[level].bits) {              \
+        if (__G->file_level_mask & log_level_meta[level].bits) {    \
             log_write_file(level, __G, log_ctx, __FILE__, __func__, \
                            __LINE__, fmt, ##__VA_ARGS__);           \
         }                                                           \

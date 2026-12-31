@@ -49,7 +49,7 @@ char em1[MAXLEN];
 char em2[MAXLEN];
 char em3[MAXLEN];
 char em4[MAXLEN];
-
+#define DEBUG_TIME 1
 struct tm tm_info;
 
 // char *xpath;
@@ -73,20 +73,22 @@ int stdin_fd, stdout_fd, stderr_fd, tty_fd, pipe_in, pipe_out;
 // C-CONFIG, I- INFO, E-ERROR, 4-DEBUG, Y-CYCLE, B-BADLINK, N-ENQUEUE,
 // D-DEQUEUE, A-ALL, O-ONLY_ERRORS, T-THREADS, S-SPIN_COUNT, L-LOCAL_TIME,
 // Z-ZULU_TIME, X-CODER_TIME"
-log_level ll_t[] = {
+LogLevelMeta log_level_meta[] = {
     [LL_NONE] = {'0', "NONE", 0, "\033[37m"},
-    [LL_CONFIG] = {'C', "CONFIG", 0b1, "\033[37m"},
-    [LL_INFO] = {'I', "INFO", 0b10, "\033[1;30;46m"},
-    [LL_ERROR] = {'E', "ERROR", 0b100, "\033[1;38;2;255;150;0m"},
-    [LL_DEBUG] = {'4', "DEBUG", 0b1000, "\033[31m"},
-    [LL_CYCLE] = {'Y', "CYCLE", 0b10000, "\033[33m"},
-    [LL_BADLINK] = {'B', "BADLINK", 0b100000, "\033[35m"},
-    [LL_ENQUEUE] = {'N', "ENQUEUE", 0b1000000, "\033[35m"},
-    [LL_DEQUEUE] = {'D', "DEQUEUE", 0b10000000, "\033[36m"},
-    [LL_ALL] = {'A', "ALL", 0b100000000, "\033[1;47;30m"},
-    [LL_ONLY_ERRORS] = {'O', "ONLY_ERRORS", 0b1000000000, ""},
-    [LL_THREADS] = {'S', "THREADS", 0b10000000000, "\033[1;40;35m"},
-    [LL_SPIN_COUNT] = {'S', "SPIN_COUNT", 0b100000000000, "\033[1;40;35m"},
+    [LL_CONFIG] = {'C', "CONFIG", 1, "\033[37m"},
+    [LL_INFO] = {'I', "INFO", (1 << 2), "\033[1;30;46m"},
+    [LL_ERROR] = {'E', "ERROR", (1 << 3), "\033[1;38;2;255;150;0m"},
+    [LL_DEBUG] = {'4', "DEBUG", (1 << 4), "\033[31m"},
+    [LL_CYCLE] = {'Y', "CYCLE", (1 << 5), "\033[33m"},
+    [LL_BADLINK] = {'B', "BADLINK", (1 << 6), "\033[35m"},
+    [LL_ENQUEUE] = {'N', "ENQUEUE", (1 << 7), "\033[35m"},
+    [LL_DEQUEUE] = {'D', "DEQUEUE", (1 << 8), "\033[36m"},
+    [LL_ALL] = {'A', "ALL", 0b011111111, "\033[1;47;30m"},
+    [LL_ONLY_ERRORS] = {'O', "ONLY_ERRORS", (1 << 9), "\033[1;47;30m"},
+    [LL_THREADS] = {'T', "THREADS", (1 << 10), "\033[1;47;30m"},
+    [LL_SPIN_COUNT] = {'S', "SPIN_COUNT", (1 << 11), ""},
+    [LL_STAGING] = {'G', "STAGING", (1 << 12), ""},
+    [LL_UNMASKABLE] = {'U', "UNMASKABLE", 0b0111111111111, "\033[1;40;35m"},
     {'R', "RESET", 0, "\033[0m"},
 };
 const char *tss_s[] = {TIMESTAMP_STYLE(AS_STRINGS)};
@@ -221,6 +223,10 @@ static struct argp_option options[] = {
      GREEN("p-pipe, c-character_dev, d-directory, b-block_dev, f-regular_file, "
            "l-link, s-socket, u-unknown"),
      28},
+    // {"include_xtypes", 'x', _("pcdbflsu"), 0,
+    //  GREEN("p-pipe, c-character_dev, d-directory, b-block_dev,
+    //  f-regular_file, "
+    //       "l-link, s-socket, u-unknown"), 28},
     {"user", 'u', _("user name"), 0, GREEN("User Name of file owner "), 29},
     {"xdev", 'X', _("bool"), 0, GREEN("Do not traverse mount points"),
      30},
@@ -242,9 +248,9 @@ static struct argp_option options[] = {
     {_(""), 0, 0, OPTION_DOC | OPTION_NO_USAGE, _(""), 80},
     {"", 0, 0, OPTION_DOC | OPTION_NO_USAGE, ORANGE("LOGGING"), 81},
     {"disp_log", 'D', "CIE4YNDAOTSLZX", 0,
-     GREEN("C-CONFIG, I- INFO, E-ERROR, 4-DEBUG, Y-CYCLE, B-BADLINK, N-ENQUEUE, D-DEQUEUE, A-ALL, O-ONLY_ERRORS, T-THREADS, S-SPIN_COUNT, L-LOCAL_TIME, Z-ZULU_TIME, X-CODER_TIME"),
+     GREEN("C-CONFIG, I-INFO, E-ERROR, 4-DEBUG, Y-CYCLE, B-BADLINK, N-ENQUEUE, D-DEQUEUE, A-ALL, O-ONLY_ERRORS, T-THREADS, S-SPIN_COUNT, L-LOCAL_TIME, Z-ZULU_TIME, X-CODER_TIME"),
      83},
-    {"file_log", 'l', "IE4YNDATSLZX", 0, GREEN("I- INFO, E-ERROR, 4-DEBUG, Y-CYCLE, B-BADLINK, N-ENQUEUE, D-DEQUEUE, A-ALL, L-LOCAL_TIME, Z-ZULU_TIME, X-CODER_TIME"),
+    {"file_log", 'l', "IE4YNDATSLZX", 0, GREEN("C-CONFIG, I-INFO, E-ERROR, 4-DEBUG, Y-CYCLE, B-BADLINK, N-ENQUEUE, D-DEQUEUE, A-ALL, L-LOCAL_TIME, Z-ZULU_TIME, X-CODER_TIME"),
      84},
     {_(""), 0, 0, OPTION_DOC | OPTION_NO_USAGE, _(""), 90},
     {"", 0, 0, OPTION_DOC | OPTION_NO_USAGE, ORANGE("OTHER"), 91},
@@ -391,36 +397,36 @@ static error_t parse_opt(int key, char *arg, struct argp_state *state) {
             while (log_p[i]) {
                 switch (log_p[i]) {
                 case 'C': // CONFIG
-                    __G->disp_level_mask |= ll_t[LL_CONFIG].bits;
+                    __G->disp_level_mask |= log_level_meta[LL_CONFIG].bits;
                     break;
                 case 'I': // INFO:
-                    __G->disp_level_mask |= ll_t[LL_INFO].bits;
+                    __G->disp_level_mask |= log_level_meta[LL_INFO].bits;
                     break;
                 case 'E': // ERROR
-                    __G->disp_level_mask |= ll_t[LL_ERROR].bits;
+                    __G->disp_level_mask |= log_level_meta[LL_ERROR].bits;
                     break;
                 case '4': // DEBUG
-                    __G->disp_level_mask |= ll_t[LL_DEBUG].bits;
+                    __G->disp_level_mask |= log_level_meta[LL_DEBUG].bits;
                     break;
                 case 'Y': // CYCLE
-                    __G->disp_level_mask |= ll_t[LL_CYCLE].bits;
+                    __G->disp_level_mask |= log_level_meta[LL_CYCLE].bits;
                     break;
                 case 'B': // BADLINK
-                    __G->disp_level_mask |= ll_t[LL_BADLINK].bits;
+                    __G->disp_level_mask |= log_level_meta[LL_BADLINK].bits;
                     break;
                 case 'N': // ENQUEUE
-                    __G->disp_level_mask |= ll_t[LL_ENQUEUE].bits;
+                    __G->disp_level_mask |= log_level_meta[LL_ENQUEUE].bits;
                     break;
                 case 'D': // DEQUEUE
-                    __G->disp_level_mask |= ll_t[LL_DEQUEUE].bits;
+                    __G->disp_level_mask |= log_level_meta[LL_DEQUEUE].bits;
                     break;
                 case 'A': // ALL
-                    __G->disp_level_mask |= ll_t[LL_ALL].bits;
+                    __G->disp_level_mask |= log_level_meta[LL_ALL].bits;
                     break;
                 case '0':
                 case 'O': // ONLY_ERRORS
                     __G->only_errors = true;
-                    __G->disp_level_mask |= ll_t[LL_ONLY_ERRORS].bits;
+                    __G->disp_level_mask |= log_level_meta[LL_ONLY_ERRORS].bits;
                     break;
                 case 'T': // THREAD_COUNT
                     __G->f_report_nthreads = true;
@@ -452,28 +458,28 @@ static error_t parse_opt(int key, char *arg, struct argp_state *state) {
             while (log_p[i]) {
                 switch (log_p[i]) {
                 case 'I': // INFO:
-                    __G->file_level_mask |= ll_t[LL_INFO].bits;
+                    __G->file_level_mask |= log_level_meta[LL_INFO].bits;
                     break;
                 case 'E': // ERROR
-                    __G->file_level_mask |= ll_t[LL_ERROR].bits;
+                    __G->file_level_mask |= log_level_meta[LL_ERROR].bits;
                     break;
                 case '4': // DEBUG
-                    __G->file_level_mask |= ll_t[LL_DEBUG].bits;
+                    __G->file_level_mask |= log_level_meta[LL_DEBUG].bits;
                     break;
                 case 'Y': // CYCLE
-                    __G->file_level_mask |= ll_t[LL_CYCLE].bits;
+                    __G->file_level_mask |= log_level_meta[LL_CYCLE].bits;
                     break;
                 case 'B': // BADLINK
-                    __G->file_level_mask |= ll_t[LL_BADLINK].bits;
+                    __G->file_level_mask |= log_level_meta[LL_BADLINK].bits;
                     break;
                 case 'N': // ENQUEUE
-                    __G->file_level_mask |= ll_t[LL_ENQUEUE].bits;
+                    __G->file_level_mask |= log_level_meta[LL_ENQUEUE].bits;
                     break;
                 case 'D': // DEQUEUE
-                    __G->file_level_mask |= ll_t[LL_DEQUEUE].bits;
+                    __G->file_level_mask |= log_level_meta[LL_DEQUEUE].bits;
                     break;
                 case 'A': // ALL
-                    __G->file_level_mask |= ll_t[LL_ALL].bits;
+                    __G->file_level_mask |= log_level_meta[LL_ALL].bits;
                     break;
                 case 'T': // THREADS
                     __G->f_report_nthreads = true;
@@ -891,56 +897,50 @@ void debug_out(GlobalContext *__G, int argc, char **argv) {
     int len = 0;
     int i;
     bool addspace_before = false;
-    if (!(__G->disp_level_mask & ll_t[LL_CONFIG].bits))
+    if (!(__G->disp_level_mask & log_level_meta[LL_CONFIG].bits))
         return;
-    for (i = 0; i < argc; i++) {
-        len = len + strlen(argv[i]);
-        if (len > 72) {
-            fprintf(stderr, "\n");
-            len = strlen(argv[i]);
-            addspace_before = false;
-        }
-        if (addspace_before) {
-            fprintf(stderr, " ");
-            len++;
-        }
-        fprintf(stderr, "%s", argv[i]);
-        addspace_before = true;
-    }
+    for (i = 0; i < argc; i++)
+        fprintf(stderr, "argv[%d]=%s\n", i, argv[i]);
     // "1-CONFIG, 2-INFO, 3-ERROR, 4-DEBUG, 5-CYCLE, E-ENQUEUE
     // D-DEQUEUE, C-COUNT_ERRORS, A-ALL, T-THREADS, O-ONLY_ERRORS"
     // "12345EDCAO"
-    fprintf(stderr, "\n\n");
+    fprintf(stderr, "\n");
     fprintf(stderr, "%s\n\n", LF_VERSION);
     fprintf(stderr, "%s\n", _("Display Log Level"));
     fprintf(stderr, _("  C-config       %s\n"),
-            __G->disp_level_mask & ll_t[LL_CONFIG].bits ? _("true")
-                                                        : _("|    false"));
+            __G->disp_level_mask & log_level_meta[LL_CONFIG].bits ? _("true")
+                                                                  : _("|    false"));
     fprintf(stderr, _("  I-info         %s\n"),
-            __G->disp_level_mask & ll_t[LL_INFO].bits ? _("true") : _("|    false"));
+            __G->disp_level_mask & log_level_meta[LL_INFO].bits ? _("true") : _("|    false"));
     fprintf(stderr, _("  E-errors       %s\n"),
-            __G->disp_level_mask & ll_t[LL_ERROR].bits ? _("true") : _("|    false"));
+            __G->disp_level_mask & log_level_meta[LL_ERROR].bits ? _("true") : _("|    false"));
     fprintf(stderr, _("  4-debug        %s\n"),
-            __G->disp_level_mask & ll_t[LL_DEBUG].bits ? _("true") : _("|    false"));
+            __G->disp_level_mask & log_level_meta[LL_DEBUG].bits ? _("true") : _("|    false"));
     fprintf(stderr, _("  Y-cycle        %s\n"),
-            __G->disp_level_mask & ll_t[LL_CYCLE].bits ? _("true") : _("|    false"));
+            __G->disp_level_mask & log_level_meta[LL_CYCLE].bits ? _("true") : _("|    false"));
     fprintf(stderr, _("  B-badlink      %s\n"),
-            __G->disp_level_mask & ll_t[LL_BADLINK].bits ? _("true") : _("|    false"));
+            __G->disp_level_mask & log_level_meta[LL_BADLINK].bits ? _("true") : _("|    false"));
     fprintf(stderr, _("  N-enqueue      %s\n"),
-            __G->disp_level_mask & ll_t[LL_ENQUEUE].bits ? _("true")
-                                                         : _("|    false"));
+            __G->disp_level_mask & log_level_meta[LL_ENQUEUE].bits ? _("true")
+                                                                   : _("|    false"));
     fprintf(stderr, _("  D-dequeue      %s\n"),
-            __G->disp_level_mask & ll_t[LL_DEQUEUE].bits ? _("true")
-                                                         : _("|    false"));
+            __G->disp_level_mask & log_level_meta[LL_DEQUEUE].bits ? _("true")
+                                                                   : _("|    false"));
     fprintf(stderr, _("  A-all          %s\n"),
-            __G->disp_level_mask & ll_t[LL_ALL].bits ? _("true")
-                                                     : _("|    false"));
-    fprintf(stderr, _("  T-Threads      %s\n"),
-            __G->disp_level_mask & ll_t[LL_THREADS].bits ? _("true")
-                                                         : _("|    false"));
+            __G->disp_level_mask & log_level_meta[LL_ALL].bits ? _("true")
+                                                               : _("|    false"));
     fprintf(stderr, _("  O-only errors  %s\n"),
-            __G->disp_level_mask & ll_t[LL_ONLY_ERRORS].bits ? _("true")
-                                                             : _("|    false"));
+            __G->disp_level_mask & log_level_meta[LL_ONLY_ERRORS].bits ? _("true")
+                                                                       : _("|    false"));
+    fprintf(stderr, _("  T-threads      %s\n"),
+            __G->disp_level_mask & log_level_meta[LL_THREADS].bits ? _("true")
+                                                                   : _("|    false"));
+    fprintf(stderr, _("  S-spin_count   %s\n"),
+            __G->disp_level_mask & log_level_meta[LL_THREADS].bits ? _("true")
+                                                                   : _("|    false"));
+    fprintf(stderr, _("  G-staging      %s\n"),
+            __G->disp_level_mask & log_level_meta[LL_THREADS].bits ? _("true")
+                                                                   : _("|    false"));
     fprintf(stderr, _("  f_colors       %s\n"),
             __G->f_colors ? _("true") : _("|    false"));
     fprintf(stderr, "\n");
@@ -963,6 +963,7 @@ void debug_out(GlobalContext *__G, int argc, char **argv) {
     print_file_type(__G->include_types, LF_SOCK, DT_SOCK, _("SOCK    s-socket"));
     print_file_type(__G->include_types, LF_UNKNOWN, DT_UNKNOWN,
                     _("UNKNOWN u-unknown"));
+    fprintf(stderr, "\n");
     fprintf(
         stderr,
         _("xtypes preceeded by an asterisk (\"*\") will be included:\n\n"));
@@ -999,7 +1000,6 @@ void debug_out(GlobalContext *__G, int argc, char **argv) {
         if (__G->include_perms & LF_ISGID)
             fprintf(stderr, _("    %08b SETGID\n"), LF_ISGID);
     }
-    fprintf(stderr, "\n");
     if (__G->flags & LF_REGEX) {
         for (int re_idx = 0; re_idx < __G->re_idx; re_idx++)
             fprintf(stderr, "Include regex[%d]: %s\n", re_idx, __G->re[re_idx]);
@@ -1013,14 +1013,14 @@ void debug_out(GlobalContext *__G, int argc, char **argv) {
         char buf2[32];
         format_local_timestamp(__G->after, buf1, sizeof(buf1));
         format_date_time_delta(__G->after, buf2, sizeof(buf2));
-        fprintf(stderr, _("%s newer than: %s - %s\n"), file_event_type[__G->after_event], buf1, buf2);
+        fprintf(stderr, _("%s after %s, %s, %lu\n"), file_event_type[__G->after_event], buf1, buf2, __G->after);
     }
     if (__G->before) {
         char buf1[32];
         char buf2[32];
         format_local_timestamp(__G->before, buf1, sizeof(buf1));
         format_date_time_delta(__G->before, buf2, sizeof(buf2));
-        fprintf(stderr, _("%s older than: %s - %s\n"), file_event_type[__G->before_event], buf1, buf2);
+        fprintf(stderr, _("%s before %s, %s, %lu\n"), file_event_type[__G->before_event], buf1, buf2, __G->before);
     }
     if (__G->file_size_min) {
         const char *units[] = {"b", "Kb", "Mb", "Gb", "Tb", "Pb", "Eb"};
@@ -1076,11 +1076,11 @@ bool run_lf(GlobalContext *__G, int argc, char **argv) {
         __G->suppress_types = __G->include_types ^ 0xff;
     __G->include_hidden = !(__G->flags & LF_HIDE);
     int reti = 0;
-    if ((__G->file_level_mask & ll_t[LL_BADLINK].bits) ||
-        (__G->disp_level_mask & ll_t[LL_BADLINK].bits))
+    if ((__G->file_level_mask & log_level_meta[LL_BADLINK].bits) ||
+        (__G->disp_level_mask & log_level_meta[LL_BADLINK].bits))
         __G->badlink_check = true;
-    if ((__G->file_level_mask & ll_t[LL_CYCLE].bits) ||
-        (__G->disp_level_mask & ll_t[LL_CYCLE].bits))
+    if ((__G->file_level_mask & log_level_meta[LL_CYCLE].bits) ||
+        (__G->disp_level_mask & log_level_meta[LL_CYCLE].bits))
         __G->cycle_check = true;
     __G->reg_flags = REG_EXTENDED;
     if (__G->ignore_case)
@@ -1111,7 +1111,7 @@ bool run_lf(GlobalContext *__G, int argc, char **argv) {
             }
         }
     }
-    if (__G->disp_level_mask & ll_t[LL_CONFIG].bits) {
+    if (__G->disp_level_mask & log_level_meta[LL_CONFIG].bits) {
         debug_out(__G, argc, argv);
         exit(EXIT_SUCCESS);
     }
@@ -2014,8 +2014,9 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
         }
         if (unlikely(nread == 0))
             break;
-        for (uint32_t bpos = 0; bpos < (size_t)nread;) {
+        for (size_t bpos = 0; bpos < (size_t)nread;) {
             entry = (struct linux_dirent64 *)(__tl->dir_buf + bpos);
+            char d_type = *(__tl->dir_buf + bpos + entry->d_reclen - 1);
             bpos += entry->d_reclen;
             actual_type = entry->d_type;
             __tl->d_name_len = strlen(entry->d_name);
@@ -2301,7 +2302,7 @@ int print_file(GlobalContext *__G, ThreadLocal *__tl) {
                           __tl->stx) == -1) {
                     atomic_fetch_add(&__G->error_count, 1);
                     if (__G->f_logging) {
-                        lf_log(LL_ERROR, "STATX_FAIL,%s,%s", __tl->path, strerror(errno));
+                        lf_log(LL_UNMASKABLE, "STATX_FAIL,%s,%s", __tl->path, strerror(errno));
                         break;
                     }
                 } else {
@@ -2764,9 +2765,9 @@ void rmet_write(GlobalContext *__G,
         perror("Failed to write atomic rmet record");
     return;
 }
-void log_write_disp(const ll_e level, GlobalContext *__G, LogCtx *log_ctx, const char *file,
+void log_write_disp(const LogLevel level, GlobalContext *__G, LogCtx *log_ctx, const char *file,
                     const char *func, const int line, const char *fmt, ...) {
-    if (!(level == LL_UNMASKABLE) && !(__G->disp_level_mask & ll_t[level].bits))
+    if (!(level == LL_UNMASKABLE) && !(__G->disp_level_mask & log_level_meta[level].bits))
         return;
     va_list args;
     va_start(args, fmt);
@@ -2780,18 +2781,18 @@ void log_write_disp(const ll_e level, GlobalContext *__G, LogCtx *log_ctx, const
     case TS_CODER_TIME:
         coders_timestamp(log_ctx);
         break;
-    case TIMESTAMP_STYLE_COUNT:
+    case TS_COUNT:
         break;
     }
     char log_record[MAX_LOG_REC_LEN];
     ssnprintf(log_record, sizeof(log_record), "%s[%s%-8s%s]<%s:%-12s:%5d> ",
-              log_ctx->time_buf, ll_t[level].SGR, ll_t[level].name, ANSI_RESET,
+              log_ctx->time_buf, log_level_meta[level].SGR, log_level_meta[level].name, ANSI_RESET,
               file, func, line);
     size_t len = strlen(log_record);
     vssnprintf(log_record + len, sizeof(log_record) - len, fmt, args);
     len = strlen(log_record);
     log_record[len++] = '\n';
-    if ((level == LL_UNMASKABLE) || __G->disp_level_mask & ll_t[level].bits) {
+    if ((level == LL_UNMASKABLE) || __G->disp_level_mask & log_level_meta[level].bits) {
         if (write(STDERR_FILENO, log_record, len) == -1)
             perror("Failed to write atomic error record");
         va_end(args);
@@ -2799,14 +2800,14 @@ void log_write_disp(const ll_e level, GlobalContext *__G, LogCtx *log_ctx, const
     }
 }
 
-void log_write_file(const ll_e level, GlobalContext *__G, LogCtx *log_ctx, const char *file,
+void log_write_file(const LogLevel level, GlobalContext *__G, LogCtx *log_ctx, const char *file,
                     const char *func, const int line, const char *fmt, ...) {
-    if (!(level == LL_UNMASKABLE) && !(__G->file_level_mask & ll_t[level].bits))
+    if (!(level == LL_UNMASKABLE) && !(__G->file_level_mask & log_level_meta[level].bits))
         return;
 
     va_list args;
     va_start(args, fmt);
-    if ((__G->file_level_mask & ll_t[level].bits) &&
+    if ((__G->file_level_mask & log_level_meta[level].bits) &&
         (__G->log_fd == -1))
         log_open(__G, log_ctx, log_ctx->thread_id);
     struct stat st;
@@ -2833,18 +2834,18 @@ void log_write_file(const ll_e level, GlobalContext *__G, LogCtx *log_ctx, const
     case TS_CODER_TIME:
         coders_timestamp(log_ctx);
         break;
-    case TIMESTAMP_STYLE_COUNT:
+    case TS_COUNT:
         break;
     }
     char log_record[MAX_LOG_REC_LEN];
     ssnprintf(log_record, sizeof(log_record), "%s[%s%-8s%s]<%s:%-12s:%5d> ",
-              log_ctx->time_buf, ll_t[level].SGR, ll_t[level].name, ANSI_RESET,
+              log_ctx->time_buf, log_level_meta[level].SGR, log_level_meta[level].name, ANSI_RESET,
               file, func, line);
     size_t len = strlen(log_record);
     vssnprintf(log_record + len, sizeof(log_record) - len, fmt, args);
     len = strlen(log_record);
     log_record[len++] = '\n';
-    if (__G->file_level_mask & ll_t[level].bits) {
+    if (__G->file_level_mask & log_level_meta[level].bits) {
         if (write(__G->log_fd, log_record, len) == -1)
             perror("Failed to write atomic log record");
     }

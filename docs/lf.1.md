@@ -299,11 +299,12 @@ the following command:
 
     To find all the files owned by the user "root", you would use -uroot.
 
--x, --xdev
+-X, --xdev
 
     Do not traverse mount points.
     Use -x to exclude files that are on a different file system than the
     specified directory. By default, lf includes files on all file systems.
+
 
 # REGULAR EXPRESSIONS
 
@@ -558,7 +559,7 @@ fd in a script, you should be aware that lf and fd omit hidden files and directo
 
 # EXAMPLES
 
-Find has an option, "-xtype" that allows you to find broken symbolic links. The following command finds all broken symbolic links in the current directory and its subdirectories:
+You can use find's -xtype option to identify broken symbolic links as follows:
 
 ```bash
 find . -xtype l
