@@ -45,6 +45,8 @@
   * [Comparative Executable Sizes](#comparative-executable-sizes)
     * [Find](#find)
     * [fd](#fd)
+  * [Known Differences Between Find and Lf](#known-differences-between-find-and-lf)
+  * [lf as a File System Diagnostic](#lf-as-a-file-system-diagnostic)
   * [For Advanced Developers](#for-advanced-developers)
     * [lf Memory and Thread Safety](#lf-memory-and-thread-safety)
     * [-fsanitize=thread and -fsanitize=address](#-fsanitizethread-and--fsanitizeaddress)
@@ -385,6 +387,66 @@ objectionable nor surprising, given the incredibly generous feature set of find.
 This is the one thing about fd that is a little surprising. Notice that the fd executable is roughly 60 times that of lf. That is a significant difference in size, ~and it is a testament to the efficiency of the lf implementation~ \[sic_\]. I struck the second part of that sentence for fear someone might not realize it was tongue-in-cheek. However, the first part is true. The size differential here has nothing to do with programmer skill or coding efficiency. It's simply because fd was written in Rust and lf was written in C.
 
 Don't get me wrong. I read the Rust book and worked all of the Rustlings exercises more than once. I have written several programs from scratch in Rust. Rust is a great language, but in its present state, it is not ideal for low-level system engineering applications such as file finders. One needs only to extrapolate the size of a Linux Kernel written in Rust to see that.
+
+## Known Differences Between Find and Lf
+
+The following is actual output from find and lf on a small directory tree.
+Notice in test cases that the lf output is identical to the find output, except
+in cases 5 and 6, where lf reports the cyclic symbolic links, loop_a and loop_b,
+while find does not. We will not attempt to analyze the apparent discrepancy in
+the find implementation, nor will we imitate it. loop_a and loop_b are cyclic
+symbolic links and lf reports them as such, while find does not. We think you
+will find that useful, if not comforting.
+
+```
+1. . -mindepth 1 -xtype f                 | 1. -xf
+./link_to_file                            | link_to_file
+./link_to_link_to_file                    | link_to_link_to_file
+./real_dir/nested_file                    | real_dir/nested_file
+./real_file                               | real_file
+----------------------------------------- | -----------------------
+2. . -mindepth 1 -xtype d                 | 2. -xd
+./link_to_dir                             | link_to_dir/
+./real_dir                                | real_dir/
+----------------------------------------- | -----------------------
+3. . -mindepth 1 -xtype l                 | 3. -xl
+./broken_link                             | broken_link
+./loop_a                                  | loop_a
+./loop_b                                  | loop_b
+----------------------------------------- | -----------------------
+4. . -mindepth 1 ( -xtype f -o -xtype d ) | 4. -xfd
+./link_to_dir                             | link_to_dir/
+./link_to_file                            | link_to_file
+./link_to_link_to_file                    | link_to_link_to_file
+./real_dir                                | real_dir/
+./real_dir/nested_file                    | real_dir/nested_file
+./real_file                               | real_file
+----------------------------------------- | -----------------------
+5. -L . -mindepth 1 -type l               | 5. -L -tl
+./broken_link                             | broken_link
+                                          | loop_a
+                                          | loop_b
+----------------------------------------- | -----------------------
+6. -L . -mindepth 1 -xtype l              | 6. -L -xl
+./broken_link                             | broken_link
+./link_to_dir                             | link_to_dir/
+./link_to_file                            | link_to_file
+./link_to_link_to_file                    | link_to_link_to_file
+                                          | loop_a
+                                          | loop_b
+----------------------------------------- | -----------------------
+```
+
+## lf as a File System Diagnostic
+
+The lf -D option is a powerful tool for diagnosing file system issues. It has 14
+different arguments that can be used to analyze performance and find problems.
+For example, if you want a list of all broken symbolic links in a directory tree, you would use -DBO, which can be read as, Display (-D), Broken Links (B), and Only (O).
+To get a list of all cyclic symbolic links, you would use -DYO. The Y means
+report cyclic symbolic links. You can also use multiple arguments with -D, such
+as -DBYO to display broken and cyclic symbolic links. 
+
+![lf as a File System Diagnostic](screenshots/lf_fs_diag.png)
 
 ## For Advanced Developers
 

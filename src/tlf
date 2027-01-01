@@ -1,5 +1,4 @@
 after="2026-12-23T08:16:57"
 before="2026-12-26T08:16:57"
 directory=find_test
-# gdb -x cmds.gdb -q --args ./lf -H -L -tf
-gdb -x cmds.gdb -q --args ./lf -xf -T1 find_test
+gdb -x cmds.gdb -q --args ./lf -DYO find_test

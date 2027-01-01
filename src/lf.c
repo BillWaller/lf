@@ -1992,8 +1992,8 @@ static inline void release_directory_chain(GlobalContext *__G, uint32_t q_pos) {
 void *finder(GlobalContext *__G, ThreadLocal *__tl) {
     long nread;
     struct linux_dirent64 *entry;
-    dev_t unfollowed_dev = 0, effective_dev = 0;
-    ino_t unfollowed_ino = 0, effective_ino = 0;
+    dev_t unfollowed_dev = 0, followed_dev = 0, effective_dev = 0;
+    ino_t unfollowed_ino = 0, followed_ino = 0, effective_ino = 0;
     int rc;
     LogCtx *log_ctx = &__tl->log_ctx;
     __tl->stage_idx = 0;
@@ -2039,11 +2039,11 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
             //
             // char d_type = *(__tl->dir_buf + bpos + entry->d_reclen - 1);
             bpos += entry->d_reclen;
-            __tl->unfollowed_type = entry->d_type;
             __tl->effective_type = entry->d_type;
+            __tl->unfollowed_type = entry->d_type;
             __tl->d_name_len = strlen(entry->d_name);
             __tl->stx_cached = false;
-            if (unlikely(__tl->unfollowed_type == DT_DIR)) {
+            if (unlikely(__tl->effective_type == DT_DIR)) {
                 if (unlikely(entry->d_name[0] == '.')) {
                     if (entry->d_name[1] == '\0')
                         continue;
@@ -2052,6 +2052,12 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
                     if (!__G->include_hidden)
                         continue;
                 }
+            }
+            if (strcmp(entry->d_name, "loop_a") == 0 ||
+                strcmp(entry->d_name, "broken_link") == 0 ||
+                strcmp(entry->d_name, "loop_b") == 0) {
+                char tmp_dbg[128];
+                ssnprintf(tmp_dbg, 128, entry->d_name);
             }
             if (unlikely(__tl->unfollowed_type == DT_LNK && (__G->follow_links ||
                                                              __G->cycle_check ||
@@ -2070,10 +2076,7 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
                 __tl->stx_cached = true;
                 unfollowed_dev = makedev(__tl->stx->stx_dev_major, __tl->stx->stx_dev_minor);
                 unfollowed_ino = __tl->stx->stx_ino;
-                effective_dev = unfollowed_dev;
-                effective_ino = unfollowed_ino;
                 __tl->unfollowed_type = mode_to_dtype(__tl->stx->stx_mode);
-                __tl->effective_type = __tl->unfollowed_type;
                 // get the target metadata
                 if (S_ISLNK(__tl->stx->stx_mode)) {
                     flags = AT_STATX_DONT_SYNC;
@@ -2082,50 +2085,45 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
                     //
                     if (statx(__tl->dir_fd, entry->d_name, flags, STATX_BASIC_STATS | STATX_BTIME, __tl->stx) == 0) {
                         __tl->stx_cached = true;
-                        // overwrite effective metadata with the target's metadata
                         effective_dev = makedev(__tl->stx->stx_dev_major, __tl->stx->stx_dev_minor);
                         effective_ino = __tl->stx->stx_ino;
-                        __tl->followed_type = mode_to_dtype(__tl->stx->stx_mode);
                         __tl->effective_type = mode_to_dtype(__tl->stx->stx_mode);
                     } else {
-                        atomic_fetch_add(&__G->error_count, 1);
-                        lf_log(LL_ERROR, "STATX_FAIL,%s/%s,%s\n", __tl->path, entry->d_name, strerror(errno));
-                        //
-                        // --- statx nofolow ---------------------------------
-                        //
-                        // fallback to statx nofollow to get the symlink's metadata
-                        flags = AT_SYMLINK_NOFOLLOW | AT_STATX_DONT_SYNC;
-                        if (statx(__tl->dir_fd, entry->d_name, flags, STATX_BASIC_STATS | STATX_BTIME, __tl->stx) == 0) {
-                            __tl->stx_cached = true;
-                            unfollowed_ino = __tl->stx->stx_ino;
-                            unfollowed_dev = makedev(__tl->stx->stx_dev_major, __tl->stx->stx_dev_minor);
-                            __tl->unfollowed_type = mode_to_dtype(__tl->stx->stx_mode);
-                            __tl->effective_type = __tl->unfollowed_type;
-                            effective_dev = unfollowed_dev;
-                            effective_ino = unfollowed_ino;
+                        // error 2: No such file or directory
+                        char test_dbg[128];
+                        ssnprintf(test_dbg, 128, "%d: %s", errno, strerror(errno));
+                        if (__G->only_errors) {
+                            if (__G->badlink_check && errno == ENOENT) {
+                                build_path(__tl, entry->d_name);
+                                print_file(__G, __tl);
+                            } else if (__G->cycle_check && errno == ELOOP) {
+                                build_path(__tl, entry->d_name);
+                                print_file(__G, __tl);
+                            }
                         } else {
                             atomic_fetch_add(&__G->error_count, 1);
                             lf_log(LL_ERROR, "STATX_FAIL,%s/%s,%s\n", __tl->path, entry->d_name, strerror(errno));
-                            if (__G->only_errors && __G->badlink_check) {
-                                build_path(__tl, entry->d_name);
-                                print_file(__G, __tl);
-                                __tl->path[__tl->parent_path_len] = '\0';
-                            } else
-                                lf_log(LL_BADLINK, _("%s/%s,%s LL_BADLINK: %s"), __tl->path, entry->d_name,
-                                       strerror(errno), __tl->emsg);
+                            if (errno == ELOOP)
+                                __tl->unfollowed_errno = ELOOP;
                         }
+                        effective_dev = unfollowed_dev;
+                        effective_ino = unfollowed_ino;
                     }
+                } else {
+                    effective_dev = unfollowed_dev;
+                    effective_ino = unfollowed_ino;
+                    __tl->effective_type = __tl->unfollowed_type;
                 }
             }
-            if (unlikely(__tl->effective_type == DT_DIR)) {
+            if (__tl->effective_type == DT_DIR) {
                 __tl->depth = __G->queue[__tl->queue_idx].depth + 1;
                 bool cycle_found = false;
-                if (unlikely((__tl->unfollowed_type == DT_LNK &&
-                              __G->follow_links) ||
-                             __G->cycle_check)) {
+                if (unlikely(__tl->unfollowed_type == DT_LNK &&
+                             (__G->follow_links ||
+                              __G->cycle_check))) {
+                    // get the target path of the symlink for cycle detection
                     char target_path[MAX_PATH_LEN];
-                    int len = readlinkat(__tl->dir_fd, entry->d_name, target_path,
-                                         sizeof(target_path) - 1);
+                    int len = readlinkat(__tl->dir_fd, entry->d_name, target_path, sizeof(target_path) - 1);
                     if (len < 0) {
                         target_path[0] = '\0';
                         atomic_fetch_add_explicit(&__G->error_count, 1,
@@ -2140,6 +2138,7 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
                         }
                     }
                     // CYCLE Backtrack verification
+                    // Catch any cycles ELOOP didn't catch above
                     uint32_t current_parent_idx = __tl->queue_idx;
                     while (current_parent_idx != NO_PARENT) {
                         QueueNode *ancestor = &__G->queue[current_parent_idx];
@@ -2166,6 +2165,7 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
                     if (cycle_found)
                         __tl->effective_type = DT_REG;
                 }
+
                 if (likely((__G->max_depth == 0 || __tl->depth < __G->max_depth) &&
                            !cycle_found)) {
                     if (unlikely(__tl->stage_idx >= STAGE_NODES - 1))
@@ -2272,32 +2272,10 @@ uint8_t mode_to_dtype(mode_t mode) {
     }
 }
 
-mode_t dtype_to_mode(uint8_t d_type) {
-    switch (d_type) {
-    case DT_FIFO:
-        return S_IFIFO;
-    case DT_CHR:
-        return S_IFCHR;
-    case DT_DIR:
-        return S_IFDIR;
-    case DT_BLK:
-        return S_IFBLK;
-    case DT_REG:
-        return S_IFREG;
-    case DT_LNK:
-        return S_IFLNK;
-    case DT_SOCK:
-        return S_IFSOCK;
-    default:
-        return 0; // Unknown type
-    }
-}
-
 /** @brief Resolve effective type
      __G->follow_links == true - dereference symlinks
      __G->follow_links == false - AT_SYMLINK_NOFOLLOW */
-uint16_t resolve_effective_type(int dir_fd, const char *name, uint8_t d_type,
-                                bool follow, struct statx *stx_cache, bool *stx_valid) {
+uint16_t resolve_effective_type(int dir_fd, const char *name, uint8_t d_type, bool follow, struct statx *stx_cache, bool *stx_cached) {
     // Fast path: non-symlinks with known d_type never change when followed
     if (d_type != DT_UNKNOWN && d_type != DT_LNK)
         return dtype_to_lf_type_mask(d_type);
@@ -2306,10 +2284,11 @@ uint16_t resolve_effective_type(int dir_fd, const char *name, uint8_t d_type,
         return LF_LNK;
     // follow_links == true && (d_type == DT_UNKNOWN | DT_LNK)
     int flags = follow ? 0 : AT_SYMLINK_NOFOLLOW;
-    if (statx(dir_fd, name, flags, STATX_BASIC_STATS | STATX_BTIME, stx_cache) == 0) {
-        *stx_valid = true;
+    if (!stx_cached)
+        if (statx(dir_fd, name, flags, STATX_BASIC_STATS | STATX_BTIME, stx_cache) == 0)
+            *stx_cached = true;
+    if (stx_cached)
         return mode_to_lf_type_mask(stx_cache->stx_mode);
-    }
     // If following a symlink failed (ENOENT, ELOOP, ENOTDIR, EACCES),
     // falls back to treating the entry itself as a symlink ('l')
     if (follow && d_type == DT_LNK)
@@ -2379,12 +2358,15 @@ int print_file(GlobalContext *__G, ThreadLocal *__tl) {
     int stx_mask = STATX_BASIC_STATS | STATX_BTIME;
     uint8_t file_type_mask = 0;
     uint8_t file_xtype_mask = 0;
+    char tmp_dbg_str[128];
+    char *tmp_dbg = tmp_dbg_str;
     while (1) {
         if (unlikely(__G->include_types)) {
             if (__G->follow_links)
                 file_type_mask = dtype_to_lf_type_mask(__tl->effective_type);
             else
                 file_type_mask = dtype_to_lf_type_mask(__tl->unfollowed_type);
+            ssnprintf(tmp_dbg, 128, "sup: %08b, file: %08b", __G->suppress_types, file_type_mask);
             if (unlikely(__G->suppress_types & file_type_mask))
                 break;
         }
@@ -2393,6 +2375,7 @@ int print_file(GlobalContext *__G, ThreadLocal *__tl) {
                 file_xtype_mask = dtype_to_lf_type_mask(__tl->unfollowed_type);
             else
                 file_xtype_mask = dtype_to_lf_type_mask(__tl->effective_type);
+            ssnprintf(tmp_dbg, 128, "sup: %08b, file: %08b", __G->suppress_xtypes, file_xtype_mask);
             if (unlikely(__G->suppress_xtypes & file_xtype_mask))
                 break;
         }

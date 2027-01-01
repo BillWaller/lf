@@ -557,6 +557,7 @@ typedef struct {
     unsigned char effective_type;
     unsigned char unfollowed_type;
     unsigned char followed_type;
+    int unfollowed_errno;
     char *dir_buf;
     LogCtx log_ctx;
     char emsg[MAXLEN];

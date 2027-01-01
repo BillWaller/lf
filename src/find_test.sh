@@ -1,14 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# currdir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-# if [ "$currdir" != "$LF_SRC" ]; then
-#     echo "Error: This script must be run from the src directory of the LF_SRC
-#     repository."
-#     exit 1
-# fi
-#
-#
 if [ -d find_test ]; then
     cd find_test
 else
@@ -23,20 +15,22 @@ else
     ln -s loop_b loop_a
     ln -s loop_a loop_b
 fi
+count=0
 run_case() {
-    echo "=== $* ==="
-    echo find "$@"
+    count=$(($count + 1))
+    echo "$count". "$*"
     find "$@" | sort
+    echo -----------------------------------------
 }
-
-# 1. Default (-P): -xtype dereferences symlinks; broken/cyclic fall back to 'l'
-run_case . -mindepth 1 -xtype f
-run_case . -mindepth 1 -xtype d
-run_case . -mindepth 1 -xtype l
-
-# 2. Combined masks (mirrors lf's multi-bit mask: e.g. -xtype f,d)
-run_case . -mindepth 1 \( -xtype f -o -xtype d \)
-
-# 3. Follow mode (-L): -type and -xtype swap behaviors
-run_case -L . -mindepth 1 -type l 2>/dev/null || true
-run_case -L . -mindepth 1 -xtype l 2>/dev/null || true
+{
+    run_case . -mindepth 1 -xtype f
+    run_case . -mindepth 1 -xtype d
+    run_case . -mindepth 1 -xtype l
+    run_case . -mindepth 1 \( -xtype f -o -xtype d \)
+    run_case -L . -mindepth 1 -type l 2>/dev/null || true
+    run_case -L . -mindepth 1 -xtype l 2>/dev/null || true
+} | awk '{printf("%-42s| \n", $0)}'
+echo "                                          | "
+echo "                                          | "
+echo "                                          | "
+echo "                                          | "
