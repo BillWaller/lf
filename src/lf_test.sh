@@ -30,17 +30,14 @@ run_case() {
 }
 
 # 1. Default (-P): -xtype dereferences symlinks; broken/cyclic fall back to 'l'
-# echo run_case . -mindepth 1 -xtype f
-echo run_case -xf
+# run_case -xf
 run_case -xf
 
-exit 0
-run_case . -mindepth 1 -xtype d
-run_case . -mindepth 1 -xtype l
+run_case -xd
+run_case -xl
 
 # 2. Combined masks (mirrors lf's multi-bit mask: e.g. -xtype f,d)
-run_case . -mindepth 1 \( -xtype f -o -xtype d \)
-
+run_case -xfd
 # 3. Follow mode (-L): -type and -xtype swap behaviors
-run_case -L . -mindepth 1 -type l 2>/dev/null || true
-run_case -L . -mindepth 1 -xtype l 2>/dev/null || true
+run_case -L -tl 2>/dev/null || true
+run_case -L -xl 2>/dev/null || true
