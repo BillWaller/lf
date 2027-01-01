@@ -37,6 +37,7 @@
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <sys/sysinfo.h>
+#include <sys/sysmacros.h>
 #include <sys/types.h>
 #include <time.h>
 #include <unistd.h>
@@ -49,7 +50,7 @@ char em1[MAXLEN];
 char em2[MAXLEN];
 char em3[MAXLEN];
 char em4[MAXLEN];
-#define DEBUG_TIME 1
+#undef DEBUG_TIME
 struct tm tm_info;
 
 // char *xpath;
@@ -223,10 +224,9 @@ static struct argp_option options[] = {
      GREEN("p-pipe, c-character_dev, d-directory, b-block_dev, f-regular_file, "
            "l-link, s-socket, u-unknown"),
      28},
-    // {"include_xtypes", 'x', _("pcdbflsu"), 0,
-    //  GREEN("p-pipe, c-character_dev, d-directory, b-block_dev,
-    //  f-regular_file, "
-    //       "l-link, s-socket, u-unknown"), 28},
+    {"include_xtypes", 'x', _("pcdbflsu"), 0, GREEN("p-pipe, c-character_dev, d-directory, b-block_dev, f-regular_file, "
+                                                    "l-link, s-socket, u-unknown"),
+     28},
     {"user", 'u', _("user name"), 0, GREEN("User Name of file owner "), 29},
     {"xdev", 'X', _("bool"), 0, GREEN("Do not traverse mount points"),
      30},
@@ -582,7 +582,7 @@ static error_t parse_opt(int key, char *arg, struct argp_state *state) {
                 __G->include_types |= LF_SOCK;
                 break;
             case 'u':
-                __G->include_types |= LF_UNKNOWN;
+                __G->include_types |= LF_NONE;
                 break;
             default:
                 break;
@@ -617,7 +617,7 @@ static error_t parse_opt(int key, char *arg, struct argp_state *state) {
                 __G->include_xtypes |= LF_SOCK;
                 break;
             case 'u':
-                __G->include_xtypes |= LF_UNKNOWN;
+                __G->include_xtypes |= LF_NONE;
                 break;
             default:
                 break;
@@ -774,25 +774,38 @@ int main(int argc, char **argv) {
     else if (__G->when_fast_output == 'N')
         __G->fast_output = false;
     else {
-        struct stat sb;
-        if (fstat(STDOUT_FILENO, &sb) == -1) {
-            perror("fstat");
-            return 1;
-        }
         __G->output_type = OT_NOT_DETERMINED;
-        if (isatty(STDOUT_FILENO)) {
+        if (isatty(STDOUT_FILENO))
             __G->output_type = OT_TERMINAL;
-        } else if (S_ISREG(sb.st_mode)) {
-            __G->output_type = OT_REG;
-        } else if (S_ISFIFO(sb.st_mode)) {
-            __G->output_type = OT_PIPE;
-        } else if (S_ISSOCK(sb.st_mode)) {
-            __G->output_type = OT_SOCK;
+        else {
+            struct statx stx = {0};
+            if (statx(STDOUT_FILENO, NULL, AT_STATX_DONT_SYNC, STATX_MODE, &stx) == 0) {
+                if (S_ISREG(stx.stx_mode)) {
+                    __G->output_type = OT_REG;
+                } else if (S_ISFIFO(stx.stx_mode)) {
+                    __G->output_type = OT_PIPE;
+                } else if (S_ISSOCK(stx.stx_mode)) {
+                    __G->output_type = OT_SOCK;
+                }
+            } else {
+                struct stat sb;
+                if (fstat(STDOUT_FILENO, &sb) == -1) {
+                    fprintf(stderr, "fstat failed on STDOUT\n");
+                    return 1;
+                }
+                if (S_ISREG(sb.st_mode)) {
+                    __G->output_type = OT_REG;
+                } else if (S_ISFIFO(sb.st_mode)) {
+                    __G->output_type = OT_PIPE;
+                } else if (S_ISSOCK(sb.st_mode)) {
+                    __G->output_type = OT_SOCK;
+                }
+            }
+            if (__G->output_type == OT_TERMINAL || __G->output_type == OT_REG)
+                __G->fast_output = true;
+            else
+                __G->fast_output = false;
         }
-        if (__G->output_type == OT_TERMINAL || __G->output_type == OT_REG)
-            __G->fast_output = true;
-        else
-            __G->fast_output = false;
     }
     termination_status = TS_SUCCESS;
     if (!__G->sort) {
@@ -961,7 +974,7 @@ void debug_out(GlobalContext *__G, int argc, char **argv) {
     print_file_type(__G->include_types, LF_LNK, DT_LNK,
                     _("LINK    l-symbolic link"));
     print_file_type(__G->include_types, LF_SOCK, DT_SOCK, _("SOCK    s-socket"));
-    print_file_type(__G->include_types, LF_UNKNOWN, DT_UNKNOWN,
+    print_file_type(__G->include_types, LF_NONE, 0,
                     _("UNKNOWN u-unknown"));
     fprintf(stderr, "\n");
     fprintf(
@@ -980,7 +993,7 @@ void debug_out(GlobalContext *__G, int argc, char **argv) {
     print_file_type(__G->include_xtypes, LF_LNK, DT_LNK,
                     _("LINK    l-symbolic link"));
     print_file_type(__G->include_xtypes, LF_SOCK, DT_SOCK, _("SOCK    s-socket"));
-    print_file_type(__G->include_xtypes, LF_UNKNOWN, DT_UNKNOWN,
+    print_file_type(__G->include_xtypes, LF_NONE, 0,
                     _("UNKNOWN u-unknown"));
     fprintf(stderr, "\n");
     fprintf(stderr, "f->include_types  = %08b\n", __G->include_types);
@@ -1074,6 +1087,8 @@ bool run_lf(GlobalContext *__G, int argc, char **argv) {
     LogCtx *log_ctx = &x_log_ctx;
     if (__G->include_types)
         __G->suppress_types = __G->include_types ^ 0xff;
+    if (__G->include_xtypes)
+        __G->suppress_xtypes = __G->include_xtypes ^ 0xff;
     __G->include_hidden = !(__G->flags & LF_HIDE);
     int reti = 0;
     if ((__G->file_level_mask & log_level_meta[LL_BADLINK].bits) ||
@@ -1851,7 +1866,7 @@ void *worker(void *arg) {
     __tl.stage = (QueueNode *)__tl.stage_arena;
     __tl.stage_idx = 0;
     __tl.thread_id = atomic_fetch_add_explicit(&__G->thread_id, 1, memory_order_relaxed);
-    __tl.sb_cached = false;
+    __tl.stx_cached = false;
     char dir_buf[DIR_BUF_SIZE];
     __tl.dir_buf = dir_buf;
     __tl.f_colors = false;
@@ -1871,6 +1886,8 @@ void *worker(void *arg) {
     uint32_t q_pos = 0;
     char path[MAX_PATH_LEN];
     __tl.path = path;
+    struct statx stx = {0};
+    __tl.stx = &stx;
     __tl.ext_uppercase = false;
     LogCtx log_ctx = {};
     __tl.log_ctx = log_ctx;
@@ -1974,12 +1991,9 @@ static inline void release_directory_chain(GlobalContext *__G, uint32_t q_pos) {
  */
 void *finder(GlobalContext *__G, ThreadLocal *__tl) {
     long nread;
-    struct stat sb;
-    __tl->sb = &sb;
     struct linux_dirent64 *entry;
-    dev_t actual_dev = 0, effective_dev = 0;
-    ino_t actual_ino = 0, effective_ino = 0;
-    unsigned char actual_type;
+    dev_t unfollowed_dev = 0, effective_dev = 0;
+    ino_t unfollowed_ino = 0, effective_ino = 0;
     int rc;
     LogCtx *log_ctx = &__tl->log_ctx;
     __tl->stage_idx = 0;
@@ -1999,9 +2013,13 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
     if (unlikely(__tl->dir_fd == -1)) {
         if (__G->f_logging) {
             lf_log(LL_ERROR, "OPEN_FAIL,%s,%s", __tl->path, strerror(errno));
-        } else
-            fprintf(stderr, "OPEN_FAIL,%s,%d:%s\n", __tl->path, errno, strerror(errno));
-        flush_output_buffer(__G, __tl);
+        } else {
+            if (errno == EACCES || errno == EPERM || errno == ENOENT || errno == ENOTDIR) {
+                atomic_fetch_add(&__G->error_count, 1);
+                fprintf(stderr, "OPEN_FAIL,%s,%d:%s\n", __tl->path, errno, strerror(errno));
+                flush_output_buffer(__G, __tl);
+            }
+        }
         return NULL;
     }
     while (1) {
@@ -2016,14 +2034,16 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
             break;
         for (size_t bpos = 0; bpos < (size_t)nread;) {
             entry = (struct linux_dirent64 *)(__tl->dir_buf + bpos);
-            char d_type = *(__tl->dir_buf + bpos + entry->d_reclen - 1);
+            //
+            // --- linux_dirent64 nofollow ------------------------
+            //
+            // char d_type = *(__tl->dir_buf + bpos + entry->d_reclen - 1);
             bpos += entry->d_reclen;
-            actual_type = entry->d_type;
+            __tl->unfollowed_type = entry->d_type;
+            __tl->effective_type = entry->d_type;
             __tl->d_name_len = strlen(entry->d_name);
-            __tl->effective_type = actual_type;
-            __tl->sb_cached = false;
             __tl->stx_cached = false;
-            if (unlikely(actual_type == DT_DIR)) {
+            if (unlikely(__tl->unfollowed_type == DT_DIR)) {
                 if (unlikely(entry->d_name[0] == '.')) {
                     if (entry->d_name[1] == '\0')
                         continue;
@@ -2033,68 +2053,74 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
                         continue;
                 }
             }
-            // Only evaluate the complex logging mask arrays if logging is
-            // explicitly active
-            if (unlikely(actual_type == DT_LNK && (__G->follow_links ||
-                                                   __G->cycle_check ||
-                                                   __G->badlink_check))) {
-                rc = fstatat(__tl->dir_fd, entry->d_name,
-                             __tl->sb,
-                             AT_SYMLINK_NOFOLLOW);
-
-                if (rc == -1) {
+            if (unlikely(__tl->unfollowed_type == DT_LNK && (__G->follow_links ||
+                                                             __G->cycle_check ||
+                                                             __G->badlink_check ||
+                                                             __G->include_xtypes))) {
+                //
+                // --- statx nofolow ---------------------------------
+                //
+                // get the device and inode of the symlink for cycle detection
+                int flags = AT_SYMLINK_NOFOLLOW | AT_STATX_DONT_SYNC;
+                if (statx(__tl->dir_fd, entry->d_name, flags, STATX_BASIC_STATS | STATX_BTIME, __tl->stx) == -1) {
                     atomic_fetch_add(&__G->error_count, 1);
-                    lf_log(LL_BADLINK, "LSTAT_FAIL,%s/%s,%s", __tl->path, entry->d_name,
-                           strerror(errno));
-                } else {
-                    actual_ino = __tl->sb->st_ino;
-                    actual_dev = __tl->sb->st_dev;
-                    actual_type = (__tl->sb->st_mode & S_IFMT) >> 12;
-                    effective_dev = actual_dev;
-                    effective_ino = actual_ino;
-                    __tl->effective_type = actual_type;
+                    lf_log(LL_ERROR, "STATX_FAIL,%s/%s,%s\n", __tl->path, entry->d_name, strerror(errno));
+                    continue;
                 }
-                if (S_ISLNK(__tl->sb->st_mode)) {
-                    rc = fstatat(__tl->dir_fd, entry->d_name, __tl->sb, 0);
-                    if (rc != 0) {
-                        __tl->emsg[0] = '\0';
-                        if (errno == ENOENT) {
-                            strnz__cpy(__tl->emsg, "Target does not exist", MAXLEN);
-                        } else if (errno == ENOTDIR) {
-                            strnz__cpy(__tl->emsg, "Not a directory\n", MAXLEN - 1);
-                        } else if (errno == ELOOP) {
-                            strnz__cpy(__tl->emsg, "Cyclic\n", MAXLEN - 1);
-                        }
-                        fstatat(__tl->dir_fd, entry->d_name, __tl->sb, AT_SYMLINK_NOFOLLOW);
-                        __tl->emsg[0] = '\0';
-                        if (errno == ENOENT) {
-                            strnz__cpy(__tl->emsg, "Target does not exist", MAXLEN);
-                        } else if (errno == ENOTDIR) {
-                            strnz__cpy(__tl->emsg, "Not a directory\n", MAXLEN - 1);
-                        } else if (errno == ELOOP) {
-                            strnz__cpy(__tl->emsg, "Cyclic\n", MAXLEN - 1);
-                        }
-                        atomic_fetch_add(&__G->error_count, 1);
-                        if (__G->only_errors && __G->badlink_check) {
-                            build_path(__tl, entry->d_name);
-                            print_file(__G, __tl);
-                            __tl->path[__tl->parent_path_len] = '\0';
-                        } else
-                            lf_log(LL_BADLINK, _("%s/%s,%s LL_BADLINK: %s"), __tl->path, entry->d_name,
-                                   strerror(errno), __tl->emsg);
+                __tl->stx_cached = true;
+                unfollowed_dev = makedev(__tl->stx->stx_dev_major, __tl->stx->stx_dev_minor);
+                unfollowed_ino = __tl->stx->stx_ino;
+                effective_dev = unfollowed_dev;
+                effective_ino = unfollowed_ino;
+                __tl->unfollowed_type = mode_to_dtype(__tl->stx->stx_mode);
+                __tl->effective_type = __tl->unfollowed_type;
+                // get the target metadata
+                if (S_ISLNK(__tl->stx->stx_mode)) {
+                    flags = AT_STATX_DONT_SYNC;
+                    //
+                    // --- statx folow ---------------------------------
+                    //
+                    if (statx(__tl->dir_fd, entry->d_name, flags, STATX_BASIC_STATS | STATX_BTIME, __tl->stx) == 0) {
+                        __tl->stx_cached = true;
+                        // overwrite effective metadata with the target's metadata
+                        effective_dev = makedev(__tl->stx->stx_dev_major, __tl->stx->stx_dev_minor);
+                        effective_ino = __tl->stx->stx_ino;
+                        __tl->followed_type = mode_to_dtype(__tl->stx->stx_mode);
+                        __tl->effective_type = mode_to_dtype(__tl->stx->stx_mode);
                     } else {
-                        effective_ino = __tl->sb->st_ino;
-                        effective_dev = __tl->sb->st_dev;
-                        __tl->effective_type = (__tl->sb->st_mode & S_IFMT) >> 12;
+                        atomic_fetch_add(&__G->error_count, 1);
+                        lf_log(LL_ERROR, "STATX_FAIL,%s/%s,%s\n", __tl->path, entry->d_name, strerror(errno));
+                        //
+                        // --- statx nofolow ---------------------------------
+                        //
+                        // fallback to statx nofollow to get the symlink's metadata
+                        flags = AT_SYMLINK_NOFOLLOW | AT_STATX_DONT_SYNC;
+                        if (statx(__tl->dir_fd, entry->d_name, flags, STATX_BASIC_STATS | STATX_BTIME, __tl->stx) == 0) {
+                            __tl->stx_cached = true;
+                            unfollowed_ino = __tl->stx->stx_ino;
+                            unfollowed_dev = makedev(__tl->stx->stx_dev_major, __tl->stx->stx_dev_minor);
+                            __tl->unfollowed_type = mode_to_dtype(__tl->stx->stx_mode);
+                            __tl->effective_type = __tl->unfollowed_type;
+                            effective_dev = unfollowed_dev;
+                            effective_ino = unfollowed_ino;
+                        } else {
+                            atomic_fetch_add(&__G->error_count, 1);
+                            lf_log(LL_ERROR, "STATX_FAIL,%s/%s,%s\n", __tl->path, entry->d_name, strerror(errno));
+                            if (__G->only_errors && __G->badlink_check) {
+                                build_path(__tl, entry->d_name);
+                                print_file(__G, __tl);
+                                __tl->path[__tl->parent_path_len] = '\0';
+                            } else
+                                lf_log(LL_BADLINK, _("%s/%s,%s LL_BADLINK: %s"), __tl->path, entry->d_name,
+                                       strerror(errno), __tl->emsg);
+                        }
                     }
-                } else {
-                    __tl->effective_type = DT_REG;
                 }
             }
             if (unlikely(__tl->effective_type == DT_DIR)) {
                 __tl->depth = __G->queue[__tl->queue_idx].depth + 1;
                 bool cycle_found = false;
-                if (unlikely((actual_type == DT_LNK &&
+                if (unlikely((__tl->unfollowed_type == DT_LNK &&
                               __G->follow_links) ||
                              __G->cycle_check)) {
                     char target_path[MAX_PATH_LEN];
@@ -2180,6 +2206,117 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
         flush_stage_buffer(__G, __tl);
     return NULL;
 }
+
+uint8_t dtype_to_lf_type_mask(uint8_t d_type) {
+    switch (d_type) {
+    case DT_UNKNOWN:    // 0
+        return LF_NONE; // 0b00000000
+    case DT_FIFO:       // 1
+        return LF_FIFO; // 0b00000001
+    case DT_CHR:        // 2
+        return LF_CHR;  // 0b00000010
+    case DT_DIR:        // 4
+        return LF_DIR;  // 0b00000100
+    case DT_BLK:        // 6
+        return LF_BLK;  // 0b00001000
+    case DT_REG:        // 10
+        return LF_REG;  // 0b00010000
+    case DT_LNK:        // 12
+        return LF_LNK;  // 0b00100000
+    case DT_SOCK:       // 14
+        return LF_SOCK; // 0b01000000
+    default:
+        return LF_NONE; // 0b00000000
+    }
+}
+
+uint8_t mode_to_lf_type_mask(mode_t mode) {
+    switch (mode & S_IFMT) {
+    case S_IFIFO:
+        return LF_FIFO;
+    case S_IFCHR:
+        return LF_CHR;
+    case S_IFDIR:
+        return LF_DIR;
+    case S_IFBLK:
+        return LF_BLK;
+    case S_IFREG:
+        return LF_REG;
+    case S_IFLNK:
+        return LF_LNK;
+    case S_IFSOCK:
+        return LF_SOCK;
+    default:
+        return LF_NONE;
+    }
+}
+
+uint8_t mode_to_dtype(mode_t mode) {
+    switch (mode & S_IFMT) {
+    case S_IFIFO:
+        return DT_FIFO;
+    case S_IFCHR:
+        return DT_CHR;
+    case S_IFDIR:
+        return DT_DIR;
+    case S_IFBLK:
+        return DT_BLK;
+    case S_IFREG:
+        return DT_REG;
+    case S_IFLNK:
+        return DT_LNK;
+    case S_IFSOCK:
+        return DT_SOCK;
+    default:
+        return DT_UNKNOWN; // Unknown type
+    }
+}
+
+mode_t dtype_to_mode(uint8_t d_type) {
+    switch (d_type) {
+    case DT_FIFO:
+        return S_IFIFO;
+    case DT_CHR:
+        return S_IFCHR;
+    case DT_DIR:
+        return S_IFDIR;
+    case DT_BLK:
+        return S_IFBLK;
+    case DT_REG:
+        return S_IFREG;
+    case DT_LNK:
+        return S_IFLNK;
+    case DT_SOCK:
+        return S_IFSOCK;
+    default:
+        return 0; // Unknown type
+    }
+}
+
+/** @brief Resolve effective type
+     __G->follow_links == true - dereference symlinks
+     __G->follow_links == false - AT_SYMLINK_NOFOLLOW */
+uint16_t resolve_effective_type(int dir_fd, const char *name, uint8_t d_type,
+                                bool follow, struct statx *stx_cache, bool *stx_valid) {
+    // Fast path: non-symlinks with known d_type never change when followed
+    if (d_type != DT_UNKNOWN && d_type != DT_LNK)
+        return dtype_to_lf_type_mask(d_type);
+    // Fast path: unfollowed symlink needs no syscall
+    if (d_type == DT_LNK && !follow)
+        return LF_LNK;
+    // follow_links == true && (d_type == DT_UNKNOWN | DT_LNK)
+    int flags = follow ? 0 : AT_SYMLINK_NOFOLLOW;
+    if (statx(dir_fd, name, flags, STATX_BASIC_STATS | STATX_BTIME, stx_cache) == 0) {
+        *stx_valid = true;
+        return mode_to_lf_type_mask(stx_cache->stx_mode);
+    }
+    // If following a symlink failed (ENOENT, ELOOP, ENOTDIR, EACCES),
+    // falls back to treating the entry itself as a symlink ('l')
+    if (follow && d_type == DT_LNK)
+        return LF_LNK;
+    return 0; // Unstatable entry
+}
+
 /**
  * @brief Flush the stage buffer by enqueuing staged directory nodes into the global queue.
  *
@@ -2238,10 +2375,34 @@ void build_path(ThreadLocal *__tl, char *file_name) {
 int print_file(GlobalContext *__G, ThreadLocal *__tl) {
     TerminationStatus regex_status = TS_SUCCESS;
     LogCtx *log_ctx = &__tl->log_ctx;
+    int stx_flags = AT_STATX_DONT_SYNC;
+    int stx_mask = STATX_BASIC_STATS | STATX_BTIME;
+    uint8_t file_type_mask = 0;
+    uint8_t file_xtype_mask = 0;
     while (1) {
-        if (unlikely(__G->suppress_types & lf_type_mask[__tl->effective_type]))
-            break;
-        // Exclude non-matching files
+        if (unlikely(__G->include_types)) {
+            if (__G->follow_links)
+                file_type_mask = dtype_to_lf_type_mask(__tl->effective_type);
+            else
+                file_type_mask = dtype_to_lf_type_mask(__tl->unfollowed_type);
+            if (unlikely(__G->suppress_types & file_type_mask))
+                break;
+        }
+        if (unlikely(__G->include_xtypes)) {
+            if (__G->follow_links)
+                file_xtype_mask = dtype_to_lf_type_mask(__tl->unfollowed_type);
+            else
+                file_xtype_mask = dtype_to_lf_type_mask(__tl->effective_type);
+            if (unlikely(__G->suppress_xtypes & file_xtype_mask))
+                break;
+        }
+        // followed_type_mask = dtype_to_lf_type_mask(__tl->followed_type);
+        // unfollowed_type_mask = dtype_to_lf_type_mask(__tl->unfollowed_type);
+        // fprintf(stderr, "%25s x_mask: %08b, fol: %08b, unfol: %08b\n",
+        // __tl->path, __G->include_xtypes, followed_type_mask,
+        // unfollowed_type_mask);
+        //
+        // Exclude regex non-match
         if (unlikely(__G->flags & LF_REGEX)) {
             regex_status &= ~TS_MATCH;
             for (int re_idx = 0; re_idx < __G->re_idx; re_idx++) {
@@ -2253,7 +2414,7 @@ int print_file(GlobalContext *__G, ThreadLocal *__tl) {
             if (!(regex_status & TS_MATCH))
                 break;
         }
-        // Exclude matching files
+        // Exclude regex match
         if (unlikely(__G->flags & LF_EXC_REGEX)) {
             regex_status &= ~TS_MATCH;
             for (int ere_idx = 0; ere_idx < __G->ere_idx; ere_idx++) {
@@ -2266,48 +2427,57 @@ int print_file(GlobalContext *__G, ThreadLocal *__tl) {
             if (regex_status & TS_MATCH)
                 break;
         }
-        //  Exclude files not owned by specified user
+        //  Ownership
         if (unlikely(__G->flags & LF_USER)) {
-            if (!__tl->sb_cached && stat(__tl->path, __tl->sb) == 0) {
-                __tl->sb_cached = true;
+            if (!__tl->stx_cached && statx(__tl->dir_fd, __tl->path, stx_flags, stx_mask, __tl->stx) == -1) {
+                atomic_fetch_add(&__G->error_count, 1);
+                if (__G->f_logging) {
+                    lf_log(LL_ERROR, "STATX_FAIL,%s,%s", __tl->path, strerror(errno));
+                    break;
+                }
+            } else {
+                __tl->stx_cached = true;
+                if (__tl->stx->stx_uid != __G->user_id)
+                    break;
             }
-            if (__tl->sb->st_uid != __G->user_id)
-                break;
         }
+        // Permissions
         if (unlikely(__G->include_perms)) {
-            if (!__tl->sb_cached && stat(__tl->path, __tl->sb) == 0) {
-                __tl->sb_cached = true;
-                if ((__G->include_perms & LF_IRUSR) && !(__tl->sb->st_mode & S_IRUSR))
+            if (!__tl->stx_cached && statx(__tl->dir_fd, __tl->path, stx_flags, stx_mask, __tl->stx) == -1) {
+                atomic_fetch_add(&__G->error_count, 1);
+                if (__G->f_logging) {
+                    lf_log(LL_ERROR, "STATX_FAIL,%s,%s", __tl->path, strerror(errno));
+                    break;
+                }
+            } else {
+                __tl->stx_cached = true;
+                if ((__G->include_perms & LF_IRUSR) && !(__tl->stx->stx_mode & S_IRUSR))
                     break;
                 else if ((__G->include_perms & LF_IWUSR) &&
-                         !(__tl->sb->st_mode & S_IWUSR))
+                         !(__tl->stx->stx_mode & S_IWUSR))
                     break;
                 else if ((__G->include_perms & LF_IXUSR) &&
-                         !(__tl->sb->st_mode & S_IXUSR))
+                         !(__tl->stx->stx_mode & S_IXUSR))
                     break;
                 else if ((__G->include_perms & LF_ISUID) &&
-                         !(__tl->sb->st_mode & S_ISUID))
+                         !(__tl->stx->stx_mode & S_ISUID))
                     break;
                 else if ((__G->include_perms & LF_ISGID) &&
-                         !(__tl->sb->st_mode & S_ISGID))
+                         !(__tl->stx->stx_mode & S_ISGID))
                     break;
             }
         }
         if (unlikely(__G->before)) {
-            int flags = AT_SYMLINK_NOFOLLOW | AT_STATX_DONT_SYNC;
             if (!__tl->stx_cached) {
-                struct statx stx;
-                __tl->stx = &stx;
-                if (statx(0, __tl->path, flags, STATX_BTIME | STATX_ATIME | STATX_CTIME | STATX_MTIME,
-                          __tl->stx) == -1) {
+                int flags = AT_STATX_DONT_SYNC;
+                if (statx(0, __tl->path, stx_flags, stx_mask, __tl->stx) == -1) {
                     atomic_fetch_add(&__G->error_count, 1);
                     if (__G->f_logging) {
-                        lf_log(LL_UNMASKABLE, "STATX_FAIL,%s,%s", __tl->path, strerror(errno));
+                        lf_log(LL_ERROR, "STATX_FAIL,%s,%s", __tl->path, strerror(errno));
                         break;
                     }
-                } else {
+                } else
                     __tl->stx_cached = true;
-                }
             }
 #ifdef DEBUG_TIME
             char before_str[128];
@@ -2346,20 +2516,15 @@ int print_file(GlobalContext *__G, ThreadLocal *__tl) {
             }
         }
         if (unlikely(__G->after)) {
-            int flags = AT_SYMLINK_NOFOLLOW | AT_STATX_DONT_SYNC;
             if (!__tl->stx_cached) {
-                struct statx stx;
-                __tl->stx = &stx;
-                if (statx(0, __tl->path, flags, STATX_BTIME | STATX_ATIME | STATX_CTIME | STATX_MTIME,
-                          __tl->stx) == -1) {
+                if (statx(0, __tl->path, stx_flags, stx_mask, __tl->stx) == -1) {
                     atomic_fetch_add(&__G->error_count, 1);
                     if (__G->f_logging) {
                         lf_log(LL_ERROR, "STATX_FAIL,%s,%s", __tl->path, strerror(errno));
                         break;
                     }
-                } else {
+                } else
                     __tl->stx_cached = true;
-                }
             }
 #ifdef DEBUG_TIME
             char after_str[128];
@@ -2398,11 +2563,16 @@ int print_file(GlobalContext *__G, ThreadLocal *__tl) {
             }
         }
         if (unlikely(__G->file_size_min)) {
-            if (!__tl->sb_cached && stat(__tl->path, __tl->sb) == 0) {
-                __tl->sb_cached = true;
-                if (__tl->sb->st_size <= __G->file_size_min)
+            if (!__tl->stx_cached && statx(__tl->dir_fd, __tl->path, stx_flags, stx_mask, __tl->stx) == -1) {
+                atomic_fetch_add(&__G->error_count, 1);
+                if (__G->f_logging) {
+                    lf_log(LL_ERROR, "STATX_FAIL,%s,%s", __tl->path, strerror(errno));
                     break;
-            }
+                }
+            } else
+                __tl->stx_cached = true;
+            if (__tl->stx->stx_size <= (uint64_t)__G->file_size_min)
+                break;
         }
         atomic_fetch_add(&__G->file_count, 1);
         char *path = __tl->path;
@@ -2810,10 +2980,11 @@ void log_write_file(const LogLevel level, GlobalContext *__G, LogCtx *log_ctx, c
     if ((__G->file_level_mask & log_level_meta[level].bits) &&
         (__G->log_fd == -1))
         log_open(__G, log_ctx, log_ctx->thread_id);
-    struct stat st;
-    fstat(__G->log_fd, &st);
+    struct statx stx = {0};
     if (__G->log_fd == -1 ||
-        ((fstat(__G->log_fd, &st) == 0) && (st.st_size >= MAX_LOG_SIZE))) {
+        ((statx(__G->log_fd, NULL, AT_SYMLINK_NOFOLLOW | AT_STATX_DONT_SYNC, STATX_SIZE, &stx) == 0) &&
+         (stx.stx_size >= MAX_LOG_SIZE))) {
+        lf_log(LL_INFO, "Log file size exceeded %lld bytes, rotating log file", (long long)MAX_LOG_SIZE);
         if (__G->log_fd != -1) {
             close(__G->log_fd);
             __G->log_fd = -1;
@@ -3196,12 +3367,13 @@ size_t ssnprintf(char *buf, size_t buf_size, const char *format, ...) {
  * @return true if the path is a symbolic link to a directory, false otherwise.
  */
 bool is_symlink_to_dir(const char *path) {
-    struct stat link_stat;
-    struct stat target_stat;
-    if (lstat(path, &link_stat) == 0)
-        if (S_ISLNK(link_stat.st_mode))
-            if (stat(path, &target_stat) == 0)
-                if (S_ISDIR(target_stat.st_mode))
+    struct statx link_stat = {0};
+    struct statx target_stat = {0};
+    int flags = AT_SYMLINK_NOFOLLOW | AT_STATX_DONT_SYNC;
+    if (statx(AT_FDCWD, path, flags, STATX_TYPE, &link_stat) == 0)
+        if (link_stat.stx_mask & STATX_TYPE && S_ISLNK(link_stat.stx_mode))
+            if (statx(AT_FDCWD, path, 0, STATX_TYPE, &target_stat) == 0)
+                if (target_stat.stx_mask & STATX_TYPE && S_ISDIR(target_stat.stx_mode))
                     return true; // symbolic link to a directory
     return false;
 }
@@ -3334,9 +3506,10 @@ size_t strnz__cat(char *d, const char *s, size_t max_len) {
  * @return true if the path is a directory, false otherwise.
  */
 bool is_directory(const char *path) {
-    struct stat statbuf;
-    if (stat(path, &statbuf) == 0)
-        if (S_ISDIR(statbuf.st_mode))
+    struct statx statbuf = {0};
+    int flags = AT_SYMLINK_NOFOLLOW | AT_STATX_DONT_SYNC;
+    if (statx(AT_FDCWD, path, flags, STATX_TYPE, &statbuf) == 0)
+        if (statbuf.stx_mask & STATX_TYPE && S_ISDIR(statbuf.stx_mode))
             return true;
     return false;
 }
@@ -3468,7 +3641,7 @@ static void parse_ls_colors(DirColors *dc) {
  */
 static const char *lookup_entry_color(const DirColors *dc, ThreadLocal *__tl, unsigned char d_type) {
     // 1. Reuse stat if finder() already fetched it for symlink/cycle checks
-    if (__tl->sb_cached)
+    if (__tl->stx_cached)
         return color_from_stat(__tl, dc, true);
 
     // 2. Zero-syscall fast paths from d_type
@@ -3498,9 +3671,14 @@ static const char *lookup_entry_color(const DirColors *dc, ThreadLocal *__tl, un
     }
     // 3. Relative fstatat using already-open dir_fd (avoids walking full path
     // from '/')
-    if (fstatat(__tl->dir_fd, __tl->d_name, __tl->sb, AT_SYMLINK_NOFOLLOW) != 0)
-        return dc->fi;
 
+    if (__tl->dir_fd < 0)
+        return dc->fi;
+    int stx_flags = AT_SYMLINK_NOFOLLOW | AT_STATX_FORCE_SYNC;
+    int stx_mask = STATX_BASIC_STATS | STATX_BTIME;
+    if (statx(__tl->dir_fd, __tl->d_name, stx_flags, stx_mask, __tl->stx) == -1)
+        return dc->fi;
+    __tl->stx_cached = true;
     return color_from_stat(__tl, dc, true);
 }
 /**
@@ -3521,7 +3699,7 @@ static const char *lookup_entry_color(const DirColors *dc, ThreadLocal *__tl, un
  * @return A pointer to the color code string corresponding to the file type and permissions.
  */
 static const char *color_from_stat(ThreadLocal *__tl, const DirColors *dc, bool check_broken_link) {
-    if (S_ISLNK(__tl->sb->st_mode)) {
+    if (S_ISLNK(__tl->stx->stx_mode)) {
         if (check_broken_link && dc->or_code && __tl->dir_fd >= 0 && __tl->d_name != nullptr) {
             struct stat target_st;
             if (fstatat(__tl->dir_fd, __tl->d_name, &target_st, 0) != 0)
@@ -3529,29 +3707,29 @@ static const char *color_from_stat(ThreadLocal *__tl, const DirColors *dc, bool 
         }
         return dc->ln;
     }
-    if (S_ISDIR(__tl->sb->st_mode)) {
-        if ((__tl->sb->st_mode & S_ISVTX) && (__tl->sb->st_mode & S_IWOTH) && dc->tw)
+    if (S_ISDIR(__tl->stx->stx_mode)) {
+        if ((__tl->stx->stx_mode & S_ISVTX) && (__tl->stx->stx_mode & S_IWOTH) && dc->tw)
             return dc->tw;
-        if ((__tl->sb->st_mode & S_IWOTH) && dc->ow)
+        if ((__tl->stx->stx_mode & S_IWOTH) && dc->ow)
             return dc->ow;
-        if ((__tl->sb->st_mode & S_ISVTX) && dc->st)
+        if ((__tl->stx->stx_mode & S_ISVTX) && dc->st)
             return dc->st;
         return dc->di;
     }
-    if (S_ISFIFO(__tl->sb->st_mode))
+    if (S_ISFIFO(__tl->stx->stx_mode))
         return dc->pi;
-    if (S_ISSOCK(__tl->sb->st_mode))
+    if (S_ISSOCK(__tl->stx->stx_mode))
         return dc->so;
-    if (S_ISBLK(__tl->sb->st_mode))
+    if (S_ISBLK(__tl->stx->stx_mode))
         return dc->bd;
-    if (S_ISCHR(__tl->sb->st_mode))
+    if (S_ISCHR(__tl->stx->stx_mode))
         return dc->cd;
-    if (S_ISREG(__tl->sb->st_mode)) {
-        if ((__tl->sb->st_mode & S_ISUID) && dc->su)
+    if (S_ISREG(__tl->stx->stx_mode)) {
+        if ((__tl->stx->stx_mode & S_ISUID) && dc->su)
             return dc->su;
-        if ((__tl->sb->st_mode & S_ISGID) && dc->sg)
+        if ((__tl->stx->stx_mode & S_ISGID) && dc->sg)
             return dc->sg;
-        if ((__tl->sb->st_mode & (S_IXUSR | S_IXGRP | S_IXOTH)) && dc->ex)
+        if ((__tl->stx->stx_mode & (S_IXUSR | S_IXGRP | S_IXOTH)) && dc->ex)
             return dc->ex;
         if (__tl->d_name != nullptr) {
             const char *code = lookup_ext_color(__tl, dc, __tl->d_name, __tl->d_name_len);

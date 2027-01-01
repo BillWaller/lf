@@ -32,18 +32,13 @@ for i in "${!a[@]}"; do
     echo ------------------------------------------------
     CommandStr="${a[$i]}"
     Command=$(echo $CommandStr | cut -d' ' -f1)
-    echo $CommandStr
-    outfile="$Command.out"
+    outfile=$(basename "$Command").out
     if [ "$flag" = "c" ]; then
-        #        /bin/time -o time.out $CommandStr >$outfile
-        timer -o time.out $CommandStr >$outfile
+        timer -o time.out $CommandStr | sort >$outfile
         wc -l $outfile | cut -d' ' -f1 >wc.out
     else
-        if [ "$flag" == "n" ]; then
-            /bin/time -o time.out $CommandStr | wc -l >wc.out
-        else
-            ./timer -o time.out $CommandStr | wc -l >wc.out
-        fi
+        timer -o time.out $CommandStr >$outfile
+        timer -o time.out $CommandStr | wc -l >wc.out
     fi
     # grep -v "^Command" time1.out
     cat time.out

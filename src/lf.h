@@ -315,15 +315,15 @@ typedef enum {
     LF_ISGID = 0b00010000,     /**< 16 Select Setgid Files */
     LF_ISUID = 0b00100000,     /**< 32 Select Setuid Files */
 } LFFlags;
-typedef enum {
-    LF_FIFO = 0b00000001,   /**<   1 named pipe */
-    LF_CHR = 0b00000010,    /**<   2 character device */
-    LF_DIR = 0b00000100,    /**<   4 directory */
-    LF_BLK = 0b00001000,    /**<   8 block */
-    LF_REG = 0b00010000,    /**<  16 regular file */
-    LF_LNK = 0b00100000,    /**<  32 link */
-    LF_SOCK = 0b01000000,   /**<  64 socket */
-    LF_UNKNOWN = 0b10000000 /**< 128 unknown */
+typedef enum : uint8_t {
+    LF_NONE = 0b00000000, /**<   0 none */
+    LF_FIFO = 0b00000001, /**<   1 named pipe */
+    LF_CHR = 0b00000010,  /**<   2 character device */
+    LF_DIR = 0b00000100,  /**<   4 directory */
+    LF_BLK = 0b00001000,  /**<   8 block */
+    LF_REG = 0b00010000,  /**<  16 regular file */
+    LF_LNK = 0b00100000,  /**<  32 link */
+    LF_SOCK = 0b01000000, /**<  64 socket */
 } LFTypes;
 typedef enum {
     F_F0,      // 0
@@ -348,19 +348,18 @@ enum symlink_mode {
     SYM_L
 };
 /*
-    dirent d_type to lf_type reference
+    dirent d_type to lf_type_mask reference
     ------------------------   --------------------
-    d_type      binary   dec   lf_type     binary   dec ordinal
-    ---------   -------- ---   ----------- -------- --- -------
-    DT_FIFO:    00000001   1   LF_FIFO:    00000001   1     1
-    DT_CHR:     00000010   2   LF_CHR:     00000010   2     2
-    DT_DIR:     00000100   4   LF_DIR:     00000100   4     3
-    DT_BLK:     00000110   6   LF_BLK:     00001000   8     4
-    DT_REG:     00001000   8   LF_REG:     00010000  16     5
-    DT_LNK:     00001010  10   LF_LNK:     00100000  32     6
-    DT_SOCK:    00001100  12   LF_SOCK:    01000000  64     7
-
-    DT_UNKNOWN: 00001110  14   LF_UNKNOWN: 10000000 128     8
+    d_type      binary   dec   lf_type_mask binary   dec ordinal
+    ---------   -------- ---   ------------ -------- --- -------
+    DT_FIFO:    00000001   1   LF_FIFO:     00000001   1     1
+    DT_CHR:     00000010   2   LF_CHR:      00000010   2     2
+    DT_DIR:     00000100   4   LF_DIR:      00000100   4     3
+    DT_BLK:     00000110   6   LF_BLK:      00001000   8     4
+    DT_REG:     00001000   8   LF_REG:      00010000  16     5
+    DT_LNK:     00001010  10   LF_LNK:      00100000  32     6
+    DT_SOCK:    00001100  12   LF_SOCK:     01000000  64     7
+    DT_UNKNOWN: 00001110  14   LF_UNKNOWN:  10000000 128     8
 */
 #define F_NO_STDERR 1
 /*
@@ -553,11 +552,11 @@ typedef struct {
     const char *dir_code;
     size_t dir_code_len;
     bool f_colors;
-    struct stat *sb;
     struct statx *stx;
-    bool sb_cached;
     bool stx_cached;
     unsigned char effective_type;
+    unsigned char unfollowed_type;
+    unsigned char followed_type;
     char *dir_buf;
     LogCtx log_ctx;
     char emsg[MAXLEN];
@@ -636,6 +635,7 @@ typedef struct {
     unsigned char include_types;
     unsigned char include_xtypes;
     unsigned char suppress_types;
+    unsigned char suppress_xtypes;
     int output_type;
     char when_fast_output;
     bool fast_output;
@@ -774,6 +774,12 @@ void log_write_disp(const LogLevel level, GlobalContext *__G, LogCtx *log_ctx, c
 void log_write_file(const LogLevel level, GlobalContext *__G, LogCtx *log_ctx, const char *file,
                     const char *func, const int line, const char *fmt, ...);
 int string_contains(char *arg, char *delim);
+uint16_t resolve_effective_type(int dir_fd, const char *name, uint8_t d_type,
+                                bool follow, struct statx *stx_cache, bool *stx_valid);
+mode_t dtype_to_mode(uint8_t d_type);
+uint8_t dtype_to_lf_type_mask(uint8_t d_type);
+uint8_t mode_to_lf_type_mask(mode_t mode);
+uint8_t mode_to_dtype(mode_t mode);
 /**
  * @brief Macro for logging messages with a specified log level.
  *

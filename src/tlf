@@ -1,5 +1,5 @@
 after="2026-12-23T08:16:57"
 before="2026-12-26T08:16:57"
-directory=./
-# gdb -x cmds.gdb -q --args ./lf -H -L $directory -a $after -b $before
-gdb -x cmds.gdb -q --args ./lf -xd -r '\/ls$' -T1
+directory=find_test
+# gdb -x cmds.gdb -q --args ./lf -H -L -tf
+gdb -x cmds.gdb -q --args ./lf -xf -T1 find_test

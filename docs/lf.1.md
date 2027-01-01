@@ -305,6 +305,31 @@ the following command:
     Use -x to exclude files that are on a different file system than the
     specified directory. By default, lf includes files on all file systems.
 
+-L, --follow_links
+
+    Use -L to follow symbolic links. By default, lf does not follow symbolic
+    links, except whyile processing command line arguments.
+
+-x, --xtype
+
+    Like -t, --type, except it applies to symbolic links.
+
+    p-pipe
+
+    c-character_dev
+
+    d-directory
+
+    b-block_dev
+
+    f-regular_file
+
+    l-link
+
+    s-socket
+
+    u-unknownk
+
 
 # REGULAR EXPRESSIONS
 
