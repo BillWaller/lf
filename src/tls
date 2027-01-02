@@ -1,1 +1,4 @@
-./lf -I 5125697 -T1
+after="2026-12-23T08:16:57"
+before="2026-12-26T08:16:57"
+directory=find_test
+./lf -T1 -U 5125756

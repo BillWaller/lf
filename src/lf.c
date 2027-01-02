@@ -692,43 +692,43 @@ int main(int argc, char **argv) {
     // GlobalContext __g;
     // GlobalContext *__G = &__g;
     GlobalContext *__G = (GlobalContext *)calloc(1, sizeof(GlobalContext));
-    // __G->count = 0;
+    __G->count = 0;
     termination_status = TS_ERROR;
-    //  __G->error_count = 0;
-    // __G->disp_level_mask = 0;
-    // __G->file_level_mask = 0;
+    __G->error_count = 0;
+    __G->disp_level_mask = 0;
+    __G->file_level_mask = 0;
     __G->f_logging = false;
     __G->log_fd = -1;
-    // __G->base_path[0] = '\0';
+    __G->base_path[0] = '\0';
     __G->rmet_fd = -1;
     __G->rmet_file_spec = "/tmp/lf_rmet.log";
-    // __G->log_error_count = false;
-    // __G->nthreads = 0;
+    __G->log_error_count = false;
+    __G->nthreads = 0;
     __G->ignore_case = false;
-    // __G->include_types = 0;
-    // __G->include_xtypes = 0;
-    // __G->sort = false;
-    // __G->sort_reverse = false;
+    __G->include_types = 0;
+    __G->include_xtypes = 0;
+    __G->sort = false;
+    __G->sort_reverse = false;
     __G->file_timestamp_style = TS_LOCAL_TIME;
     __G->disp_timestamp_style = TS_LOCAL_TIME;
     __G->include_hidden = false; // By default, hidden files are suppressed.
-    // __G->hidden_only = false;
+    __G->hidden_only = false;
     __G->flags |= LF_HIDE; // Turn hide flag on
-    // __G->depth_first = false;
-    // __G->follow_links = false;
-    // __G->count = false;
-    // __G->count_silently = false;
+    __G->depth_first = false;
+    __G->follow_links = false;
+    __G->count = false;
+    __G->count_silently = false;
     __G->sbuffer = "1G";
-    // __G->xdev = false;
-    // __G->re_idx = 0;
-    // __G->re[0] = NULL;
-    // __G->ere_idx = 0;
-    // __G->ere[0] = NULL;
+    __G->xdev = false;
+    __G->re_idx = 0;
+    __G->re[0] = NULL;
+    __G->ere_idx = 0;
+    __G->ere[0] = NULL;
     __G->when_colors = 'T'; // Terminal detection
-    // __G->f_colors = false;
-    // __G->only_errors = false;
-    // __G->ignore_case = false;
-    // __G->f_report_nthreads = false;
+    __G->f_colors = false;
+    __G->only_errors = false;
+    __G->ignore_case = false;
+    __G->f_report_nthreads = false;
     __G->when_fast_output = 'A'; // Type detection
     __G->fast_output = true;
     __G->line_terminator = '\n';
@@ -741,8 +741,11 @@ int main(int argc, char **argv) {
              sizeof(GlobalContext));
 #endif
     char tmp_str[MAX_PATH_LEN];
-    argp_parse(&argp, argc, argv, 0, 0, __G);
-
+    int err = argp_parse(&argp, argc, argv, 0, 0, __G);
+    if (err != 0) {
+        fprintf(stderr, "%s: %s\n", argv[0], strerror(err));
+        return EXIT_FAILURE;
+    }
     if (lfargc > 0) {
         if (__G->base_path[0] == '\0') {
             strnz__cpy(tmp_str, lfargs[0], MAXLEN - 1);
@@ -2217,15 +2220,15 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
                     if (entry->d_ino != __G->ino) {
                         continue;
                     }
+                    build_path(__tl, entry->d_name);
                     if (__G->delete_ino) {
-                        if (rmrf(__tl->d_name) == -1) {
+                        if (rmrf_stack_safe(AT_FDCWD, __tl->path) == -1) {
                             atomic_fetch_add(&__G->error_count, 1);
                             lf_log(LL_ERROR, "DELETE_FAIL,%s/%s,%s", __tl->path, entry->d_name, strerror(errno));
                         } else {
                             lf_log(LL_INFO, "DELETE_SUCCESS,%s/%s", __tl->path, entry->d_name);
                         }
                     }
-                    build_path(__tl, entry->d_name);
                     print_file(__G, __tl);
                     break;
                 }
@@ -3948,6 +3951,14 @@ static inline bool is_simple_ext_rule(const char *key, const char **out_ext, siz
     *out_len = len;
     return true;
 }
+/**
+ * @brief Determine the file event type based on a string argument.
+ *
+ * This function checks the last character of the input string `arg` to determine the corresponding file event type. It modifies the input string by removing the last character if it matches one of the recognized event types ('B', 'A', 'C', 'M'). The function returns the appropriate FileEvent enumeration value based on the detected event type.
+ *
+ * @param arg The input string representing a file event type (e.g., "file.txtB").
+ * @return The corresponding FileEvent enumeration value (FE_BIRTH, FE_ACCESS, FE_CHANGE, FE_MODIFY).
+ */
 FileEvent get_file_event(char *arg) {
     size_t len = strlen(arg);
     int event = FE_MODIFY;
@@ -3966,6 +3977,15 @@ FileEvent get_file_event(char *arg) {
     }
     return FE_MODIFY;
 }
+/**
+ * @brief Check if a string contains any character from a given set of delimiters.
+ *
+ * This function iterates through the characters of the input string `arg` and checks if any of them match any character in the `delim` string. If a match is found, it returns the matching character. If no matches are found, it returns the null terminator character.
+ *
+ * @param arg The input string to check for delimiter characters.
+ * @param delim The string containing delimiter characters to search for.
+ * @return The first matching delimiter character found in `arg`, or '\0' if no matches are found.
+ */
 int string_contains(char *arg, char *delim) {
     char *s = arg;
     char *d;
@@ -3978,19 +3998,149 @@ int string_contains(char *arg, char *delim) {
     }
     return *s;
 }
-
-static int unlink_cb(const char *fpath, [[maybe_unused]] const struct stat *sb,
-                     [[maybe_unused]] int typeflag,
-                     [[maybe_unused]] struct FTW *ftwbuf) {
-    int rv = remove(fpath);
-    if (rv != 0) {
-        perror(fpath);
+/**
+ * @brief Push a new directory frame onto the stack for recursive directory traversal.
+ *
+ * This function allocates and initializes a new DirFrame structure representing a directory to be traversed. It opens the directory using openat, duplicates the file descriptor, and creates a DIR* stream for reading directory entries. The new frame is then pushed onto the stack, resizing the stack if necessary.
+ *
+ * @param stack Pointer to the array of DirFrame structures representing the stack.
+ * @param len Pointer to the current length of the stack (number of frames).
+ * @param cap Pointer to the current capacity of the stack (allocated size).
+ * @param parent_fd The file descriptor of the parent directory.
+ * @param name The name of the directory to be pushed onto the stack.
+ * @return true if the frame was successfully pushed onto the stack, false on failure (e.g., memory allocation or directory opening error).
+ */
+static bool push_frame(DirFrame **stack, size_t *len, size_t *cap, int parent_fd, const char *name) {
+    if (*len == *cap) {
+        size_t new_cap = (*cap == 0) ? 32 : (*cap * 2);
+        DirFrame *tmp = realloc(*stack, new_cap * sizeof(**stack));
+        if (!tmp) {
+            return false;
+        }
+        *stack = tmp;
+        *cap = new_cap;
     }
-    return rv;
+    char *name_copy = strdup(name);
+    if (!name_copy) {
+        return false;
+    }
+    int dir_fd = openat(parent_fd, name,
+                        O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (dir_fd < 0) {
+        free(name_copy);
+        return false;
+    }
+    int dup_fd = fcntl(dir_fd, F_DUPFD_CLOEXEC, 0);
+    if (dup_fd < 0) {
+        close(dir_fd);
+        free(name_copy);
+        return false;
+    }
+    DIR *dir = fdopendir(dup_fd);
+    if (!dir) {
+        close(dup_fd);
+        close(dir_fd);
+        free(name_copy);
+        return false;
+    }
+    (*stack)[(*len)++] = (DirFrame){
+        .parent_fd = parent_fd,
+        .dir_fd = dir_fd,
+        .dir = dir,
+        .name = name_copy,
+    };
+    return true;
 }
-
-int rmrf(const char *path) {
-    // FTW_DEPTH: visit directory contents before the directory itself (post-order)
-    // FTW_PHYS:  do not follow symbolic links (prevents deleting symlink targets)
-    return nftw(path, unlink_cb, 64, FTW_DEPTH | FTW_PHYS);
+/**
+ * @brief Pop a directory frame from the stack and clean up its resources.
+ *
+ * This function closes the directory stream and file descriptor associated with the top frame of the stack, frees the memory allocated for the directory name, and effectively removes the frame from the stack.
+ *
+ * @param frame Pointer to the DirFrame structure representing the top frame of the stack to be popped and cleaned up.
+ */
+static void pop_and_cleanup_frame(DirFrame *frame) {
+    closedir(frame->dir); // Also closes dup_fd
+    close(frame->dir_fd);
+    free(frame->name);
+}
+/**
+ * @brief Recursively remove a directory and its contents in a stack-safe manner.
+ *
+ * This function attempts to remove the specified directory and all of its contents,
+ * including files, subdirectories, and symbolic links. It uses a stack-based approach
+ * to avoid deep recursion and potential stack overflow issues. The function handles
+ * various file types and errors, ensuring that directories are emptied before removal.
+ *
+ * @param parent_fd The file descriptor of the parent directory containing the target directory.
+ * @param name The name of the directory to be removed.
+ * @return 0 on success, -1 on failure (with errno set appropriately).
+ */
+int rmrf_stack_safe(int parent_fd, const char *name) {
+    // Fast path: if target is a file, FIFO, socket, or symlink, unlink immediately
+    if (unlinkat(parent_fd, name, 0) == 0) {
+        return 0;
+    }
+    if (errno != EISDIR && errno != EPERM) {
+        return -1;
+    }
+    DirFrame *stack = nullptr;
+    size_t len = 0;
+    size_t cap = 0;
+    int status = 0;
+    if (!push_frame(&stack, &len, &cap, parent_fd, name)) {
+        return -1;
+    }
+    while (len > 0) {
+        DirFrame *top = &stack[len - 1];
+        errno = 0;
+        struct dirent *ent = readdir(top->dir);
+        if (!ent) {
+            if (errno != 0) {
+                status = -1;
+                break;
+            }
+            // Directory is now empty: unlink it from its parent and pop
+            int pfd = top->parent_fd;
+            char *dname = top->name;
+            top->name = nullptr; // Transfer ownership so pop doesn't free before unlinkat
+            pop_and_cleanup_frame(top);
+            len--;
+            if (unlinkat(pfd, dname, AT_REMOVEDIR) != 0) {
+                free(dname);
+                status = -1;
+                break;
+            }
+            free(dname);
+            continue;
+        }
+        if (strcmp(ent->d_name, ".") == 0 || strcmp(ent->d_name, "..") == 0) {
+            continue;
+        }
+        // Attempt non-directory unlink first (handles files & symlinks
+        // atomically)
+        if (unlinkat(top->dir_fd, ent->d_name, 0) == 0) {
+            continue;
+        }
+        if (errno != EISDIR && errno != EPERM) {
+            status = -1;
+            break;
+        }
+        // Descend by pushing the subdirectory onto the stack
+        if (!push_frame(&stack, &len, &cap, top->dir_fd, ent->d_name)) {
+            // Handle race where directory was swapped for a file/symlink before openat
+            if (errno == ENOTDIR || errno == ELOOP) {
+                if (unlinkat(top->dir_fd, ent->d_name, 0) == 0) {
+                    continue;
+                }
+            }
+            status = -1;
+            break;
+        }
+    }
+    // Unwind any remaining frames if an error aborted the loop early
+    while (len > 0) {
+        pop_and_cleanup_frame(&stack[--len]);
+    }
+    free(stack);
+    return status;
 }

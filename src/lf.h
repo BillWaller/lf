@@ -16,6 +16,7 @@ extern "C" {
 #define LF_VERSION "v0.4.0"
 
 #include <argp.h>
+#include <dirent.h>
 #include <fnmatch.h>
 #include <pthread.h>
 #include <regex.h>
@@ -302,6 +303,14 @@ struct linux_dirent64 {
     unsigned char d_type;     /* File type */
     char d_name[];            /* Filename (null-terminated) */
 };
+
+typedef struct {
+    int parent_fd; // Borrowed descriptor from frame below (or initial parent_fd)
+    int dir_fd;    // Descriptor used for unlinkat() inside this directory
+    DIR *dir;      // Owns dup'd descriptor for readdir()
+    char *name;    // Heap copy of entry name (needed to unlink from parent_fd)
+} DirFrame;
+
 typedef enum {
     LF_HIDE = 0b00000001,      /**< 1 Don't list hidden files */
     LF_ICASE = 0b00000010,     /**< 2 Ignore case in search */
@@ -783,7 +792,8 @@ mode_t dtype_to_mode(uint8_t d_type);
 uint8_t dtype_to_lf_type_mask(uint8_t d_type);
 uint8_t mode_to_lf_type_mask(mode_t mode);
 uint8_t mode_to_dtype(mode_t mode);
-int rmrf(const char *path);
+static bool push_frame(DirFrame **stack, size_t *len, size_t *cap, int parent_fd, const char *name);
+int rmrf_stack_safe(int parent_fd, const char *name);
 /**
  * @brief Macro for logging messages with a specified log level.
  *
