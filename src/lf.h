@@ -645,7 +645,6 @@ typedef struct {
     bool f_logging;
     bool f_colors;
     char when_colors;
-    bool unlink;
     bool xdev;
     bool depth_first;
     bool ignore_case;
@@ -665,6 +664,9 @@ typedef struct {
     bool count;
     bool count_silently;
     char line_terminator;
+    bool f_ino;
+    ino_t ino;
+    ino_t delete_ino;
 } GlobalContext;
 
 // LOG LEVELS
@@ -781,6 +783,7 @@ mode_t dtype_to_mode(uint8_t d_type);
 uint8_t dtype_to_lf_type_mask(uint8_t d_type);
 uint8_t mode_to_lf_type_mask(mode_t mode);
 uint8_t mode_to_dtype(mode_t mode);
+int rmrf(const char *path);
 /**
  * @brief Macro for logging messages with a specified log level.
  *

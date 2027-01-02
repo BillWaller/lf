@@ -16,6 +16,7 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <ftw.h>
 #include <grp.h>
 #include <inttypes.h>
 #include <linux/futex.h>
@@ -215,21 +216,24 @@ static struct argp_option options[] = {
     {"include_hidden", 'H', "o", OPTION_ARG_OPTIONAL,
      GREEN("Include hidden files, d=suppress hidden directories, o=hidden only"), 23},
     {"ignore_case", 'i', 0, 0, GREEN("Search ignore case"), 24},
-    {"follow_links", 'L', 0, 0, GREEN("Follow symbolic links"), 25},
+
+    {"inode", 'I', "ino_t", 0, GREEN("Find inode number"), 25},
+
+    {"follow_links", 'L', 0, 0, GREEN("Follow symbolic links"), 27},
     {"include_perms", 'p', _("sgrwx"), 0,
-     GREEN("x-execute, w-write, r-read, s-setuid, g-setgid"), 26},
+     GREEN("x-execute, w-write, r-read, s-setuid, g-setgid"), 28},
     {"file_size_min", 's', _("size"), 0,
-     GREEN("No Suffix-bytes, K-kilobytes, M-Megabytes, or G-Gigabytes"), 27},
+     GREEN("No Suffix-bytes, K-kilobytes, M-Megabytes, or G-Gigabytes"), 29},
     {"include_types", 't', _("pcdbflsu"), 0,
      GREEN("p-pipe, c-character_dev, d-directory, b-block_dev, f-regular_file, "
            "l-link, s-socket, u-unknown"),
-     28},
+     30},
     {"include_xtypes", 'x', _("pcdbflsu"), 0, GREEN("p-pipe, c-character_dev, d-directory, b-block_dev, f-regular_file, "
                                                     "l-link, s-socket, u-unknown"),
-     28},
+     31},
     {"user", 'u', _("user name"), 0, GREEN("User Name of file owner "), 29},
     {"xdev", 'X', _("bool"), 0, GREEN("Do not traverse mount points"),
-     30},
+     32},
 
     // 4-regular expressions
     {_(""), 0, 0, OPTION_DOC | OPTION_NO_USAGE, _(""), 40},
@@ -254,6 +258,7 @@ static struct argp_option options[] = {
      84},
     {_(""), 0, 0, OPTION_DOC | OPTION_NO_USAGE, _(""), 90},
     {"", 0, 0, OPTION_DOC | OPTION_NO_USAGE, ORANGE("OTHER"), 91},
+    {"inode_unlink", 'U', "ino_t", 0, GREEN("Unlink (delete) file or directory with inode number"), 92},
 
     {0},
 };
@@ -386,6 +391,29 @@ static error_t parse_opt(int key, char *arg, struct argp_state *state) {
         break;
     case 'i':
         __G->ignore_case = true;
+        break;
+    case 'I':
+        if (arg) {
+            if (arg[0] != '\0')
+                sscanf(&arg[1], "%zu", &__G->ino);
+            if (__G->ino == 0) {
+                fprintf(stderr, _("Invalid inode number: %s\n"), arg);
+                exit(EXIT_FAILURE);
+            }
+            __G->f_ino = false;
+        }
+        break;
+    case 'U':
+        if (arg) {
+            if (arg[0] != '\0')
+                sscanf(arg, "%zu", &__G->delete_ino);
+            if (__G->delete_ino == 0) {
+                fprintf(stderr, _("Invalid inode number: %s\n"), arg);
+                exit(EXIT_FAILURE);
+            }
+            __G->ino = __G->delete_ino;
+            __G->f_ino = true;
+        }
         break;
     case 'D':
         // C-CONFIG, I- INFO, E-ERROR, 4-DEBUG, Y-CYCLE, N-ENQUEUE, D-DEQUEUE,
@@ -544,9 +572,6 @@ static error_t parse_opt(int key, char *arg, struct argp_state *state) {
     case 'W':
         __G->depth_first = true;
         break;
-    case 'U':
-        __G->unlink = true;
-        break;
     case 's':
         __G->file_size_min = (intmax_t)(a_to_ul(arg));
         break;
@@ -667,44 +692,43 @@ int main(int argc, char **argv) {
     // GlobalContext __g;
     // GlobalContext *__G = &__g;
     GlobalContext *__G = (GlobalContext *)calloc(1, sizeof(GlobalContext));
-    __G->count = 0;
+    // __G->count = 0;
     termination_status = TS_ERROR;
-    __G->error_count = 0;
-    __G->disp_level_mask = 0;
-    __G->file_level_mask = 0;
+    //  __G->error_count = 0;
+    // __G->disp_level_mask = 0;
+    // __G->file_level_mask = 0;
     __G->f_logging = false;
     __G->log_fd = -1;
-    __G->base_path[0] = '\0';
+    // __G->base_path[0] = '\0';
     __G->rmet_fd = -1;
     __G->rmet_file_spec = "/tmp/lf_rmet.log";
-    __G->log_error_count = false;
-    __G->nthreads = 0;
+    // __G->log_error_count = false;
+    // __G->nthreads = 0;
     __G->ignore_case = false;
-    __G->include_types = 0;
-    __G->include_xtypes = 0;
-    __G->sort = false;
-    __G->sort_reverse = false;
+    // __G->include_types = 0;
+    // __G->include_xtypes = 0;
+    // __G->sort = false;
+    // __G->sort_reverse = false;
     __G->file_timestamp_style = TS_LOCAL_TIME;
     __G->disp_timestamp_style = TS_LOCAL_TIME;
     __G->include_hidden = false; // By default, hidden files are suppressed.
-    __G->hidden_only = false;
+    // __G->hidden_only = false;
     __G->flags |= LF_HIDE; // Turn hide flag on
-    __G->depth_first = false;
-    __G->unlink = false;
-    __G->follow_links = false;
-    __G->count = false;
-    __G->count_silently = false;
+    // __G->depth_first = false;
+    // __G->follow_links = false;
+    // __G->count = false;
+    // __G->count_silently = false;
     __G->sbuffer = "1G";
-    __G->xdev = false;
-    __G->re_idx = 0;
-    __G->re[0] = NULL;
-    __G->ere_idx = 0;
-    __G->ere[0] = NULL;
+    // __G->xdev = false;
+    // __G->re_idx = 0;
+    // __G->re[0] = NULL;
+    // __G->ere_idx = 0;
+    // __G->ere[0] = NULL;
     __G->when_colors = 'T'; // Terminal detection
-    __G->f_colors = false;
-    __G->only_errors = false;
-    __G->ignore_case = false;
-    __G->f_report_nthreads = false;
+    // __G->f_colors = false;
+    // __G->only_errors = false;
+    // __G->ignore_case = false;
+    // __G->f_report_nthreads = false;
     __G->when_fast_output = 'A'; // Type detection
     __G->fast_output = true;
     __G->line_terminator = '\n';
@@ -2053,12 +2077,6 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
                         continue;
                 }
             }
-            if (strcmp(entry->d_name, "loop_a") == 0 ||
-                strcmp(entry->d_name, "broken_link") == 0 ||
-                strcmp(entry->d_name, "loop_b") == 0) {
-                char tmp_dbg[128];
-                ssnprintf(tmp_dbg, 128, entry->d_name);
-            }
             if (unlikely(__tl->unfollowed_type == DT_LNK && (__G->follow_links ||
                                                              __G->cycle_check ||
                                                              __G->badlink_check ||
@@ -2118,9 +2136,10 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
             if (__tl->effective_type == DT_DIR) {
                 __tl->depth = __G->queue[__tl->queue_idx].depth + 1;
                 bool cycle_found = false;
+                // --- include_xtypes
                 if (unlikely(__tl->unfollowed_type == DT_LNK &&
                              (__G->follow_links ||
-                              __G->cycle_check))) {
+                              __G->cycle_check || __G->include_xtypes))) {
                     // get the target path of the symlink for cycle detection
                     char target_path[MAX_PATH_LEN];
                     int len = readlinkat(__tl->dir_fd, entry->d_name, target_path, sizeof(target_path) - 1);
@@ -2194,6 +2213,22 @@ void *finder(GlobalContext *__G, ThreadLocal *__tl) {
                     continue;
             }
             if (unlikely(!__G->only_errors)) {
+                if (unlikely(__G->f_ino)) {
+                    if (entry->d_ino != __G->ino) {
+                        continue;
+                    }
+                    if (__G->delete_ino) {
+                        if (rmrf(__tl->d_name) == -1) {
+                            atomic_fetch_add(&__G->error_count, 1);
+                            lf_log(LL_ERROR, "DELETE_FAIL,%s/%s,%s", __tl->path, entry->d_name, strerror(errno));
+                        } else {
+                            lf_log(LL_INFO, "DELETE_SUCCESS,%s/%s", __tl->path, entry->d_name);
+                        }
+                    }
+                    build_path(__tl, entry->d_name);
+                    print_file(__G, __tl);
+                    break;
+                }
                 build_path(__tl, entry->d_name);
                 print_file(__G, __tl);
                 __tl->path[__tl->parent_path_len] = '\0';
@@ -3942,4 +3977,20 @@ int string_contains(char *arg, char *delim) {
         s++;
     }
     return *s;
+}
+
+static int unlink_cb(const char *fpath, [[maybe_unused]] const struct stat *sb,
+                     [[maybe_unused]] int typeflag,
+                     [[maybe_unused]] struct FTW *ftwbuf) {
+    int rv = remove(fpath);
+    if (rv != 0) {
+        perror(fpath);
+    }
+    return rv;
+}
+
+int rmrf(const char *path) {
+    // FTW_DEPTH: visit directory contents before the directory itself (post-order)
+    // FTW_PHYS:  do not follow symbolic links (prevents deleting symlink targets)
+    return nftw(path, unlink_cb, 64, FTW_DEPTH | FTW_PHYS);
 }
